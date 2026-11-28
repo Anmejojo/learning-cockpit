@@ -13,7 +13,7 @@
   var BACKUP_KEY = 'lc_backups_v1';
   var LEGACY_KEY = 'lc_v3';
   var VERSION = 1;
-  var APP_VERSION = 'eff35';
+  var APP_VERSION = 'eff36';
   var PAGES = ['today', 'exam', 'mastery', 'stars', 'rewards'];
   var PAGE_TITLES = { today: '今天要做', exam: '考试赚星星', mastery: '初二必掌握', stars: '我的星星', rewards: '我的要兑换' };
   var SUB_ORDER = ['语文', '数学', '英语', '物理', '化学', '生物', '历史', '道法', '地理', '阅读', '习惯', '运动', '体育'];
@@ -475,8 +475,16 @@
       toast('已恢复备份', 'success');
     } catch (e) { toast('备份损坏，恢复失败', 'warn'); }
   }
+  function pruneMediaThumbs() {
+    if (!state) return;
+    var judged = state.tasks.filter(function (t) { return t && t.judge && t.judge.thumb; }).sort(function (a, b) { return num(b.judge.ts) - num(a.judge.ts); });
+    judged.slice(20).forEach(function (t) { delete t.judge.thumb; t.judge.thumbPruned = true; });
+    var imgs = state.chat.filter(function (m) { return m && m.img; });
+    imgs.slice(0, Math.max(0, imgs.length - 20)).forEach(function (m) { delete m.img; });
+  }
   function save() {
     if (!state) return false;
+    pruneMediaThumbs();
     maybeAutoBackup();
     if (state.meta) state.meta.updatedAt = Date.now();
     var ok = safeSet(STORE_KEY, JSON.stringify(state));
@@ -2623,11 +2631,48 @@
     var input = $('#chatImageInput');
     if (input) { input.value = ''; input.click(); }
   }
-  function handleChatImage(file) {
-    if (!file) return;
-    if (!/^image\//.test(file.type || '')) { toast('请选择图片文件', 'warn'); return; }
+  function loadDataImage(url) {
+    return new Promise(function (resolve, reject) {
+      var img = new Image();
+      img.onload = function () { resolve(img); };
+      img.onerror = reject;
+      img.src = url;
+    });
+  }
+  function prepareChatImages(files) {
+    files = (files || []).filter(function (f) { return f && /^image\//.test(f.type || ''); }).slice(0, 3);
+    if (!files.length) return Promise.reject(new Error('no image'));
+    if (files.length === 1) return prepareChatImage(files[0]);
+    toast('正在拼接 ' + files.length + ' 页作业…', 'info');
+    return Promise.all(files.map(function (f) { return compressImageFile(f, 900, 0.64); })).then(function (urls) {
+      return Promise.all(urls.map(loadDataImage));
+    }).then(function (imgs) {
+      var width = 900;
+      var heights = imgs.map(function (img) { return Math.max(1, Math.round(img.height * width / img.width)); });
+      var total = heights.reduce(function (a, b) { return a + b; }, 0);
+      var cv = document.createElement('canvas');
+      cv.width = width; cv.height = Math.min(total, 4200);
+      var ctx = cv.getContext('2d');
+      ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height);
+      var y = 0;
+      imgs.forEach(function (img, i) {
+        if (y >= cv.height) return;
+        var h = Math.min(heights[i], cv.height - y);
+        ctx.drawImage(img, 0, y, width, h);
+        y += h;
+      });
+      var full = cv.toDataURL('image/jpeg', 0.7);
+      var scale = Math.min(1, 360 / Math.max(cv.width, cv.height));
+      var tc = document.createElement('canvas');
+      tc.width = Math.round(cv.width * scale); tc.height = Math.round(cv.height * scale);
+      tc.getContext('2d').drawImage(cv, 0, 0, tc.width, tc.height);
+      return { full: full, thumb: tc.toDataURL('image/jpeg', 0.56), name: files.length + ' 页作业' };
+    });
+  }
+  function handleChatImages(files) {
+    if (!files || !files.length) return;
     toast('正在压缩作业照片…', 'info');
-    prepareChatImage(file).then(function (img) {
+    prepareChatImages(files).then(function (img) {
       rt.chatImage = img;
       refreshChatPreview();
       toast('照片已就绪，可以发送或补充一句话', 'success');
@@ -2636,6 +2681,10 @@
     }).catch(function () {
       toast('图片处理失败，换一张试试', 'warn');
     });
+  }
+  function handleChatImage(file) {
+    if (!file) return;
+    handleChatImages([file]);
   }
   function chatShellHTML() {
     return '<div class="chat-shell">' +
@@ -4114,9 +4163,9 @@
       t.value = '';
       handleImportFile(b);
     } else if (t.id === 'chatImageInput') {
-      var ci = t.files && t.files[0];
+      var cis = t.files ? Array.prototype.slice.call(t.files) : [];
       t.value = '';
-      handleChatImage(ci);
+      handleChatImages(cis);
     }
   }
 
@@ -4224,7 +4273,7 @@
     }
     if (!$('#chatImageInput')) {
       var chatImg = document.createElement('input');
-      chatImg.type = 'file'; chatImg.id = 'chatImageInput'; chatImg.accept = 'image/*'; chatImg.style.display = 'none';
+      chatImg.type = 'file'; chatImg.id = 'chatImageInput'; chatImg.accept = 'image/*'; chatImg.multiple = true; chatImg.style.display = 'none';
       document.body.appendChild(chatImg);
     }
     if (!$('#effCloudBadge')) {
@@ -4301,6 +4350,7 @@
       exportJSON: function () { return JSON.stringify(state); },
       go: function (p) { setPage(p); },
       render: render,
+      save: save,
       checkReminder: checkReminder,
       cloudSync: cloudSyncNow,
       cloudState: function () { return { enabled: cloudOn(), busy: cloud.busy, pending: cloud.pending, last: cloud.last, err: cloud.err }; },
