@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#f6f2f8">
+<title>乐乐学习舱 v2</title>
+<link rel="stylesheet" href="app.css?v=0.1">
+</head>
+<body>
+<div class="app">
+  <aside class="side">
+    <div class="brand"><span class="logo">☁️</span><div><b>乐乐学习舱</b><small>v2 preview</small></div></div>
+    <div class="balance"><b id="balance">0</b><span>颗星星</span></div>
+    <nav id="nav">
+      <button data-page="today" class="on"><span>☀️</span>今天要做</button>
+      <button data-page="exam"><span>🎯</span>考试赚星星</button>
+      <button data-page="mastery"><span>🎓</span>初二必掌握</button>
+      <button data-page="stars"><span>🏅</span>我的星星</button>
+      <button data-page="rewards"><span>🎁</span>我的要兑换</button>
+    </nav>
+    <div class="side-foot">旧版不动 · 数据只读复制</div>
+  </aside>
+  <main id="page"></main>
+</div>
+<div id="toast" role="status" aria-live="polite"></div>
+<div id="modal" aria-hidden="true"></div>
+<script src="app.js?v=0.1"></script>
+</body>
+</html>

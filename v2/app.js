@@ -1,0 +1,329 @@
+#!/usr/bin/env node
+/* 乐乐学习舱 v2 · Phase 0：壳 / 今日任务 / 星星余额 / 添加任务 */
+'use strict';
+(() => {
+  const OLD_KEY = 'lc_cockpit_v1';
+  const KEY = 'lc_v2_preview';
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+  const pad = n => String(n).padStart(2, '0');
+  const dayKey = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+  const today = () => dayKey(new Date());
+  const uid = p => p + '_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  const num = (v, d = 0) => Number.isFinite(+v) ? +v : d;
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  function seed() {
+    const d = today();
+    const tasks = [
+      ['语文', '朗读并背诵《答谢中书书》', 'recite', 1],
+      ['数学', '完成课本 P78 习题 1—3', 'homework', 1],
+      ['英语', '背诵 Unit 5 单词 20 个', 'words', 1],
+      ['物理', '整理光的折射笔记', 'read', 1],
+      ['习惯', '跳绳 300 个', 'habit', 1]
+    ].map((x, i) => ({ id: 'v2_t' + i, subject: x[0], title: x[1], type: x[2], stars: x[3], done: false, date: d, createdAt: Date.now(), updatedAt: Date.now() }));
+    return { v: 1, profile: { nick: '乐乐', grade: '初二上' }, role: 'student', tasks, examGoals: [], mastery: [
+      { id: 'v2_m1', subject: '语文', title: '《三峡》· 郦道元', detail: '自三峡七百里中，两岸连山，略无阙处。', known: true },
+      { id: 'v2_m2', subject: '语文', title: '《答谢中书书》· 陶弘景', detail: '山川之美，古来共谈。高峰入云，清流见底。', known: false },
+      { id: 'v2_m3', subject: '数学', title: '全等三角形判定', detail: 'SSS、SAS、ASA、AAS、HL，注意对应关系。', known: true },
+      { id: 'v2_m4', subject: '数学', title: '勾股定理', detail: '直角三角形中，a² + b² = c²。', known: false },
+      { id: 'v2_m5', subject: '英语', title: 'environment', detail: '/ɪnˈvaɪrənmənt/ n. 环境', known: false },
+      { id: 'v2_m6', subject: '物理', title: '光的反射定律', detail: '三线共面、两线分居、反射角等于入射角。', known: false }
+    ], rewards: [], redemptions: [], log: [], chat: [], chatMem: [], settings: { starGoal: 200 }, meta: { demo: false, parentPin: '', requireApproval: false, updatedAt: Date.now() }, _del: {} };
+  }
+  function load() {
+    try {
+      const v2 = localStorage.getItem(KEY);
+      if (v2) return normalize(JSON.parse(v2));
+      const old = localStorage.getItem(OLD_KEY);
+      if (old) {
+        const s = JSON.parse(old);
+        if (s && Array.isArray(s.tasks)) { const c = normalize(s); localStorage.setItem(KEY, JSON.stringify(c)); return c; }
+      }
+    } catch (e) { }
+    return seed();
+  }
+  function normalize(s) {
+    s = s && typeof s === 'object' ? s : seed();
+    s.tasks = Array.isArray(s.tasks) ? s.tasks : [];
+    s.examGoals = Array.isArray(s.examGoals) ? s.examGoals : [];
+    s.mastery = Array.isArray(s.mastery) ? s.mastery : [];
+    s.log = Array.isArray(s.log) ? s.log : [];
+    s.redemptions = Array.isArray(s.redemptions) ? s.redemptions : [];
+    s.chat = Array.isArray(s.chat) ? s.chat : [];
+    s.meta = s.meta && typeof s.meta === 'object' ? s.meta : {};
+    s.tasks.forEach(t => {
+      if (!t || typeof t !== 'object') return;
+      t.done = !!t.done;
+      t.stars = Math.max(1, Math.round(num(t.stars, 1)));
+      t.awardSeq = Math.max(0, Math.round(num(t.awardSeq, 0)));
+      if (t.done && t.awardedStars == null) t.awardedStars = t.stars;
+    });
+    return s;
+  }
+  let state = load();
+  const ui = { page: 'today', viewDate: today() };
+
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { toast('保存失败，请导出备份'); } }
+  function totals() {
+    let earned = 0, used = 0;
+    state.log.forEach(e => { const d = num(e.delta); if (d > 0) earned += d; else used -= d; });
+    return { earned, used, balance: earned - used };
+  }
+  function todayStars() {
+    const k = today(); let sum = 0;
+    state.log.forEach(e => { if (dayKey(new Date(num(e.ts))) !== k) return; if (e.delta > 0) sum += e.delta; else if (e.kind === 'undo' || e.kind === 'exam') sum += e.delta; });
+    return Math.max(0, sum);
+  }
+  function changeStars(delta, reason, kind, ref) {
+    if (!delta) return;
+    const e = { id: uid('lg'), ts: Date.now(), delta: Math.round(delta), reason, kind, ref };
+    state.log.unshift(e); save();
+  }
+  function tasksForToday() { return state.tasks.filter(t => (t.date || today()) === today()); }
+  function viewTasks() { return state.tasks.filter(t => (t.date || today()) === ui.viewDate); }
+  function findTask(id) { return state.tasks.find(t => t.id === id); }
+  function rollTasks() {
+    const k = today(); let changed = false;
+    state.tasks.forEach(t => {
+      if (!t.date) { t.date = k; changed = true; }
+      if (!t.done && t.date < k) { t.carriedFrom = t.carriedFrom || t.date; t.date = k; t.updatedAt = Date.now(); changed = true; }
+    });
+    if (changed) save();
+  }
+  function ensureRepeat() {
+    const k = today(), wd = new Date().getDay(); let changed = false;
+    state.tasks.filter(t => t.repeat && !t.repeatOf && t.date <= k).forEach(t => {
+      if (!Array.isArray(t.repeat.days) || !t.repeat.days.includes(wd)) return;
+      if (t.date === k || state.tasks.some(x => x.id === t.id + '@' + k)) return;
+      const c = { ...t, id: t.id + '@' + k, date: k, done: false, repeatOf: t.id, createdAt: Date.now(), updatedAt: Date.now() };
+      delete c.repeat; delete c.doneAt; delete c.awardedStars; delete c.awardSeq; delete c.carriedFrom;
+      state.tasks.push(c); changed = true;
+    });
+    if (changed) { state.tasks.forEach(t => { if (t.repeat && Array.isArray(t.repeat.days)) t.repeat.days = [...new Set(t.repeat.days.map(Number).filter(d => d >= 0 && d <= 6))]; }); save(); }
+  }
+
+  function taskHTML(t) {
+    return `<div class="task${t.done ? ' done' : ''}">
+      <button class="tick" data-act="toggle" data-id="${esc(t.id)}" aria-label="${t.done ? '撤销完成' : '完成任务'}" aria-pressed="${t.done}">✓</button>
+      <button class="task-main" data-act="edit" data-id="${esc(t.id)}" aria-label="编辑 ${esc(t.title)}"><span class="task-title">${esc(t.title)}</span>
+        <span class="task-meta"><span class="tag">${esc(t.subject || '其他')}</span>${t.repeat ? '<span>重复</span>' : ''}${t.repeatOf ? '<span>周期</span>' : ''}${t.carriedFrom ? '<span>结转</span>' : ''}${t.pendingApproval ? '<span>待确认</span>' : ''}</span></button>
+      <span class="pill">${t.done ? '已完成' : '+' + t.stars + ' ★'}</span>
+      ${t.type === 'timer' ? `<button class="btn ghost sm" data-act="timer" data-id="${esc(t.id)}">计时</button>` : ''}
+    </div>`;
+  }
+  function todayHTML() {
+    const view = ui.viewDate, isToday = view === today(), tasks = viewTasks(), done = tasks.filter(t => t.done), open = tasks.filter(t => !t.done);
+    const title = isToday ? '今天要做' : view > today() ? '提前布置' : '历史任务';
+    return `<div class="head"><div><h1>${title}</h1><p>${view} · ${isToday ? '完成一个就加星' : '只能完成今天的任务'}</p></div>
+      <div class="head-actions"><input id="v2date" type="date" value="${view}" aria-label="查看日期"><button class="btn ghost sm" data-act="today">今天</button><button class="btn primary" data-act="add">+ 添加</button></div></div>
+      <div class="stats"><div class="stat"><b>${tasks.length}</b><span>当日任务</span></div><div class="stat"><b>${done.length}</b><span>已完成</span></div><div class="stat gold"><b>${todayStars()}</b><span>今日获得 ★</span></div></div>
+      <div class="list">${open.length ? open.map(taskHTML).join('') : `<div class="empty"><b>${isToday ? '今天的任务都完成了' : '这天没有待办'}</b>${isToday ? '可以休息一下。' : '可以换一天看看。'}</div>`}</div>
+      <div class="done-head"><span>已完成 ${done.length}</span><button class="btn ghost sm" data-act="add">+ 再加一条</button></div>
+      <div class="list">${done.length ? done.map(taskHTML).join('') : '<div class="empty">还没有完成记录</div>'}</div>`;
+  }
+  const rt = { timer: null };
+  function masteryHTML() {
+    const list = state.mastery || [], subjects = [...new Set(list.map(m => m.subject))];
+    return `<div class="head"><div><h1>初二必掌握</h1><p>点一下标记掌握，可以朗读</p></div></div>` +
+      (subjects.length ? subjects.map(s => {
+        const items = list.filter(m => m.subject === s), known = items.filter(m => m.known).length;
+        return `<div class="done-head"><span>${esc(s)} · ${known}/${items.length}</span></div><div class="list">${items.map(m => `<div class="task"><div class="task-main"><span class="task-title">${esc(m.title)}</span><span class="task-meta">${esc(m.detail || '')}</span></div><button class="btn ghost sm" data-act="speak" data-text="${esc(m.title + '。' + (m.detail || ''))}">朗读</button><button class="btn ${m.known ? 'ghost' : 'primary'} sm" data-act="mastery" data-id="${esc(m.id)}">${m.known ? '已掌握' : '标记掌握'}</button></div>`).join('')}</div>`;
+      }).join('') : '<div class="placeholder"><h2>还没有必掌握内容</h2><p>旧版数据里会带过来。</p></div>');
+  }
+  function toggleMastery(id) {
+    const m = (state.mastery || []).find(x => x.id === id); if (!m) return;
+    m.known = !m.known; m.updatedAt = Date.now(); save(); render();
+  }
+  function speak(text) {
+    if (!('speechSynthesis' in window)) { toast('当前浏览器不支持朗读'); return; }
+    try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = /[a-zA-Z]/.test(text) ? 'en-US' : 'zh-CN'; speechSynthesis.speak(u); toast('正在朗读'); } catch (e) { toast('朗读失败'); }
+  }
+  function timerText(sec) { sec = Math.max(0, Math.round(sec)); return pad(Math.floor(sec / 60)) + ':' + pad(sec % 60); }
+  function openTimer(id) {
+    const t = findTask(id); if (!t) return;
+    if (rt.timer && rt.timer.handle) clearInterval(rt.timer.handle);
+    rt.timer = { id, left: Math.max(30, num(t.seconds, 300)), on: false, handle: null };
+    const m = $('#modal');
+    m.innerHTML = `<div class="modal" role="dialog" aria-modal="true"><div class="modal-head"><b>${esc(t.title)}</b><button data-close>×</button></div>
+      <div class="modal-body" style="text-align:center"><div id="v2clock" style="font-size:44px;font-weight:900;letter-spacing:2px;color:var(--primary-deep)">${timerText(rt.timer.left)}</div>
+      <p style="margin:0;color:var(--muted);font-size:11px">计时结束后回来打勾</p></div>
+      <div class="modal-foot"><button class="btn ghost" data-act="timer-reset">重置</button><button class="btn primary" data-act="timer-toggle">开始</button></div></div>`;
+    m.classList.add('on'); m.setAttribute('aria-hidden', 'false');
+  }
+  function toggleTimer() {
+    if (!rt.timer) return;
+    if (rt.timer.on) {
+      clearInterval(rt.timer.handle); rt.timer.on = false;
+      const b = $('[data-act="timer-toggle"]'); if (b) b.textContent = '继续';
+      return;
+    }
+    rt.timer.on = true;
+    const b = $('[data-act="timer-toggle"]'); if (b) b.textContent = '暂停';
+    rt.timer.handle = setInterval(() => {
+      rt.timer.left--;
+      const c = $('#v2clock'); if (c) c.textContent = timerText(rt.timer.left);
+      if (rt.timer.left <= 0) {
+        clearInterval(rt.timer.handle); rt.timer.on = false;
+        if (b) b.textContent = '开始';
+        toast('时间到，回来打勾吧');
+      }
+    }, 1000);
+  }
+  function resetTimer() {
+    if (!rt.timer) return;
+    clearInterval(rt.timer.handle); rt.timer.on = false;
+    const t = findTask(rt.timer.id); rt.timer.left = Math.max(30, num(t && t.seconds, 300));
+    const c = $('#v2clock'); if (c) c.textContent = timerText(rt.timer.left);
+    const b = $('[data-act="timer-toggle"]'); if (b) b.textContent = '开始';
+  }
+  function placeholder(page, title, text) {
+    return `<div class="head"><div><h1>${esc(title)}</h1><p>v2 预览 · 正在迁移</p></div></div><div class="placeholder"><h2>${esc(title)}</h2><p>${esc(text)}</p><p>旧版 <a href="../index.html">返回稳定版</a></p></div>`;
+  }
+  function render() {
+    const page = ui.page;
+    $('#balance').textContent = totals().balance;
+    $$('#nav button').forEach(b => b.classList.toggle('on', b.dataset.page === page));
+    const map = {
+      today: todayHTML,
+      exam: examHTML,
+      mastery: masteryHTML,
+      stars: () => placeholder('stars', '我的星星', '月历、累计/已用/剩余、流水会迁到这里。'),
+      rewards: () => placeholder('rewards', '我的要兑换', '奖励目录、兑换、待领取会迁到这里。')
+    };
+    $('#page').innerHTML = (map[page] || map.today)();
+  }
+  function toast(msg) {
+    const t = $('#toast'); if (!t) return;
+    t.textContent = msg; t.classList.add('on');
+    clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('on'), 2200);
+  }
+  function toggle(id) {
+    if (ui.viewDate !== today()) { toast('只能完成今天的任务'); return; }
+    const t = findTask(id); if (!t) return;
+    if (t.done) {
+      t.done = false;
+      changeStars(-num(t.awardedStars, t.stars), '撤销 · ' + t.title, 'undo', 'task-undo:' + t.id + ':' + num(t.awardSeq, 0));
+      delete t.awardedStars; delete t.doneAt; t.updatedAt = Date.now();
+    } else {
+      t.done = true; t.doneAt = Date.now(); t.awardedStars = t.stars; t.awardSeq = num(t.awardSeq, 0) + 1; t.updatedAt = Date.now();
+      changeStars(t.stars, '完成 · ' + t.title, 'task', 'task:' + t.id + ':' + t.awardSeq);
+      toast('+' + t.stars + ' 颗星星');
+    }
+    save(); render();
+  }
+  function examHTML() {
+    const gs = state.examGoals || [], done = gs.filter(g => g.done);
+    return `<div class="head"><div><h1>考试赚星星</h1><p>达成目标后家长确认发星</p></div><button class="btn primary" data-act="add-exam">+ 添加目标</button></div>
+      <div class="stats"><div class="stat"><b>${gs.length}</b><span>目标总数</span></div><div class="stat"><b>${done.length}</b><span>已达成</span></div><div class="stat gold"><b>${done.reduce((n, g) => n + num(g.awardedStars, g.stars), 0)}</b><span>获得星星</span></div></div>
+      <div class="list">${gs.length ? gs.map(g => `<div class="task${g.done ? ' done' : ''}"><span class="tick">${g.done ? '✓' : ''}</span><button class="task-main" data-act="edit-exam" data-id="${esc(g.id)}"><span class="task-title">${esc(g.title)}</span><span class="task-meta"><span class="tag">${esc(g.subject || '考试')}</span><span>目标 ${g.target} 分</span></span></button><button class="btn ${g.done ? 'ghost' : 'primary'} sm" data-act="mark-exam" data-id="${esc(g.id)}">${g.done ? '撤销' : '标记达成 +' + g.stars}</button></div>`).join('') : '<div class="empty"><b>还没有考试目标</b>添加一个吧。</div>'}</div>`;
+  }
+  function openExam(id) {
+    const g = id ? (state.examGoals || []).find(x => x.id === id) : null;
+    const m = $('#modal');
+    m.innerHTML = `<div class="modal" role="dialog" aria-modal="true"><div class="modal-head"><b>${g ? '编辑考试目标' : '添加考试目标'}</b><button data-close>×</button></div>
+      <div class="modal-body"><label for="v2etitle">目标名称</label><input id="v2etitle" value="${g ? esc(g.title) : '期末数学目标'}">
+      <div class="row2"><div><label for="v2esub">科目</label><input id="v2esub" value="${g ? esc(g.subject) : '数学'}"></div><div><label for="v2etarget">目标分</label><input id="v2etarget" type="number" value="${g ? g.target : 90}"></div></div>
+      <label for="v2estars">奖励星星</label><input id="v2estars" type="number" min="1" max="20" value="${g ? g.stars : 5}"></div>
+      <div class="modal-foot">${g ? '<button class="btn ghost" data-act="del-exam" data-id="' + esc(g.id) + '">删除</button>' : ''}<button class="btn ghost" data-close>取消</button><button class="btn primary" data-act="save-exam" data-id="${g ? esc(g.id) : ''}">保存</button></div></div>`;
+    m.classList.add('on'); m.setAttribute('aria-hidden', 'false');
+  }
+  function saveExam(id) {
+    const title = ($('#v2etitle')?.value || '').trim(); if (!title) { toast('写一个目标名'); return; }
+    const g = id ? state.examGoals.find(x => x.id === id) : { id: uid('e'), done: false };
+    g.title = title; g.subject = ($('#v2esub')?.value || '考试').trim(); g.target = Math.max(0, num($('#v2etarget')?.value, 90));
+    g.stars = Math.max(1, num($('#v2estars')?.value, 5)); g.updatedAt = Date.now();
+    if (!id) state.examGoals.push(g);
+    save(); closeModal(); render(); toast('已保存');
+  }
+  function markExam(id) {
+    const g = (state.examGoals || []).find(x => x.id === id); if (!g) return;
+    if (g.done) {
+      changeStars(-num(g.awardedStars, g.stars), '撤销考试奖励 · ' + g.title, 'exam', 'exam-undo:' + g.id + ':' + num(g.awardSeq, 0));
+      g.done = false; delete g.awardedStars; delete g.doneAt;
+    } else {
+      g.done = true; g.doneAt = Date.now(); g.awardedStars = g.stars; g.awardSeq = num(g.awardSeq, 0) + 1;
+      changeStars(g.stars, '达成考试目标 · ' + g.title, 'exam', 'exam:' + g.id + ':' + g.awardSeq);
+      toast('+' + g.stars + ' 颗星星');
+    }
+    g.updatedAt = Date.now(); save(); render();
+  }
+  function delExam(id) {
+    if (!confirm('删除这个目标？')) return;
+    state.examGoals = (state.examGoals || []).filter(g => g.id !== id);
+    save(); closeModal(); render();
+  }
+  function openTask(id) {
+    const t = id ? findTask(id) : null;
+    const days = t && t.repeat ? t.repeat.days : [];
+    const subs = ['语文', '数学', '英语', '物理', '道法', '历史', '习惯', '阅读'];
+    const m = $('#modal');
+    m.innerHTML = `<div class="modal" role="dialog" aria-modal="true"><div class="modal-head"><b>${t ? '编辑任务' : '添加任务'}</b><button data-close aria-label="关闭">×</button></div>
+      <div class="modal-body"><label for="v2title">任务</label><input id="v2title" value="${t ? esc(t.title) : ''}" placeholder="例如：背诵《三峡》">
+      <div class="row2"><div><label for="v2subject">科目</label><select id="v2subject">${subs.map(s => `<option${t && t.subject === s ? ' selected' : ''}>${s}</option>`).join('')}</select></div>
+      <div><label for="v2stars">星星</label><input id="v2stars" type="number" min="1" max="20" value="${t ? t.stars : 1}"></div></div>
+      <div class="row2"><div><label for="v2type">类型</label><select id="v2type">${[['habit', '普通打卡'], ['timer', '计时'], ['recite', '背诵'], ['dictation', '听写'], ['words', '单词'], ['read', '复习']].map(x => `<option value="${x[0]}"${t && t.type === x[0] ? ' selected' : ''}>${x[1]}</option>`).join('')}</select></div>
+      <div><label for="v2minutes">分钟</label><input id="v2minutes" type="number" min="1" max="120" value="${t && t.seconds ? Math.round(t.seconds / 60) : 5}"></div></div>
+      <label for="v2taskdate">日期</label><input id="v2taskdate" type="date" value="${t ? t.date || today() : ui.viewDate}">
+      <label>重复（不勾=单次）</label><div class="days">${[1, 2, 3, 4, 5, 6, 0].map(d => `<label><input type="checkbox" name="v2day" value="${d}"${days.includes(d) ? ' checked' : ''}><span>${'一二三四五六日'[d === 0 ? 6 : d - 1]}</span></label>`).join('')}</div></div>
+      <div class="modal-foot">${t ? '<button class="btn ghost" data-act="del-task" data-id="' + esc(t.id) + '">删除</button>' : ''}<button class="btn ghost" data-close>取消</button><button class="btn primary" data-act="save-task" data-id="${t ? esc(t.id) : ''}">保存</button></div></div>`;
+    m.classList.add('on'); m.setAttribute('aria-hidden', 'false'); setTimeout(() => $('#v2title')?.focus(), 50);
+  }
+  function openAdd() { openTask(null); }
+  function saveTask(id) {
+    const title = ($('#v2title')?.value || '').trim();
+    if (!title) { toast('先写任务标题'); $('#v2title')?.focus(); return; }
+    const date = $('#v2taskdate')?.value || ui.viewDate;
+    const days = $$('input[name="v2day"]:checked').map(x => +x.value);
+    const t = id ? findTask(id) : { id: uid('t'), done: false, createdAt: Date.now() };
+    if (!t) return;
+    t.title = title; t.subject = $('#v2subject')?.value || '习惯'; t.stars = Math.max(1, Math.round(num($('#v2stars')?.value, 1)));
+    t.type = $('#v2type')?.value || 'habit';
+    t.seconds = t.type === 'timer' || t.type === 'recite' ? Math.max(60, num($('#v2minutes')?.value, 5) * 60) : undefined;
+    t.date = date; t.updatedAt = Date.now();
+    if (days.length) t.repeat = { days }; else delete t.repeat;
+    if (!id) state.tasks.unshift(t);
+    save(); closeModal(); ui.viewDate = date; render(); toast(id ? '已保存' : '已添加');
+  }
+  function deleteTask(id) {
+    const i = state.tasks.findIndex(t => t.id === id); if (i < 0) return;
+    if (!confirm('删除这条任务？')) return;
+    state.tasks.splice(i, 1); save(); closeModal(); render(); toast('已删除');
+  }
+  function closeModal() { if (rt.timer && rt.timer.handle) clearInterval(rt.timer.handle); rt.timer = null; const m = $('#modal'); m.classList.remove('on'); m.setAttribute('aria-hidden', 'true'); m.innerHTML = ''; }
+
+  document.addEventListener('click', e => {
+    const nav = e.target.closest('#nav button');
+    if (nav) { ui.page = nav.dataset.page; render(); return; }
+    const a = e.target.closest('[data-act]');
+    if (a) {
+      const act = a.dataset.act;
+      if (act === 'toggle') toggle(a.dataset.id);
+      else if (act === 'add') openAdd();
+      else if (act === 'edit') openTask(a.dataset.id);
+      else if (act === 'del-task') deleteTask(a.dataset.id);
+      else if (act === 'save-task') saveTask(a.dataset.id || '');
+      else if (act === 'today') { ui.viewDate = today(); render(); }
+      else if (act === 'add-exam') openExam(null);
+      else if (act === 'edit-exam') openExam(a.dataset.id);
+      else if (act === 'save-exam') saveExam(a.dataset.id || '');
+      else if (act === 'mark-exam') markExam(a.dataset.id);
+      else if (act === 'del-exam') delExam(a.dataset.id);
+      else if (act === 'mastery') toggleMastery(a.dataset.id);
+      else if (act === 'speak') speak(a.dataset.text || '');
+      else if (act === 'timer') openTimer(a.dataset.id);
+      else if (act === 'timer-toggle') toggleTimer();
+      else if (act === 'timer-reset') resetTimer();
+      return;
+    }
+    if (e.target.closest('[data-close]')) closeModal();
+  });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
+  $('#modal').addEventListener('click', e => { if (e.target.id === 'modal') closeModal(); });
+  document.addEventListener('change', e => {
+    if (e.target.id === 'v2date' && /^\d{4}-\d{2}-\d{2}$/.test(e.target.value)) { ui.viewDate = e.target.value; render(); }
+  });
+  rollTasks();
+  ensureRepeat();
+  render();
+})();
