@@ -19,14 +19,15 @@ const manifest = JSON.parse(read('manifest.json'));
 const sw = read('sw.js');
 
 check('index.html 与 学习驾驶舱.html 字节一致', Buffer.compare(raw('index.html'), raw('学习驾驶舱.html')) === 0);
-const cssV = (index.match(/cockpit\.css\?v=([\w.-]+)/) || [])[1];
-const jsV = (index.match(/cockpit\.js\?v=([\w.-]+)/) || [])[1];
+const cssV = (index.match(/cockpit(?:\.min)?\.css\?v=([\w.-]+)/) || [])[1];
+const jsV = (index.match(/cockpit(?:\.min)?\.js\?v=([\w.-]+)/) || [])[1];
 check('CSS/JS 版本号一致', !!cssV && cssV === jsV, cssV + ' / ' + jsV);
 check('入口含 manifest', /rel="manifest" href="manifest\.json"/.test(index));
 check('入口含苹果图标', /apple-touch-icon/.test(index));
 check('入口有主内容 role', /id="effPage"[^>]*role="main"/.test(index));
 check('入口有 skip link', /class="skip-link"[^>]*href="#effPage"/.test(index));
 check('PWA manifest 横屏', manifest.orientation === 'landscape');
+check('压缩产物存在', fs.existsSync(path.join(root, 'cockpit.min.js')) && fs.existsSync(path.join(root, 'cockpit.min.css')));
 check('PWA 图标存在', (manifest.icons || []).every(i => { try { return fs.existsSync(path.join(root, i.src.replace(/^\.\//, ''))); } catch (e) { return false; } }));
 check('JS 无明显模板残留', !/<\/script>/i.test(js));
 check('CSS 花括号平衡', (css.match(/{/g) || []).length === (css.match(/}/g) || []).length);
