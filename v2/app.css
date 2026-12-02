@@ -56,6 +56,23 @@ main{margin-left:210px;padding:26px 30px 40px;max-width:1180px}
 .pill{font-size:11px;font-weight:850;color:var(--gold-deep);white-space:nowrap}
 .empty{padding:30px 14px;text-align:center;color:var(--muted);font-size:12px}
 .empty b{display:block;color:var(--ink);font-size:14px;margin:4px 0}
+.card{background:#fff;border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow);padding:12px;margin-bottom:12px}
+.cal-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+.cal-head b{font-size:13px}
+.cal-week,.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+.cal-week span{text-align:center;font-size:9px;color:var(--muted);padding:2px}
+.cal-empty{min-height:38px}
+.cal-day{min-height:38px;border:1px solid #f2ebf6;border-radius:7px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;font-size:10px;color:var(--muted)}
+.cal-day b{font-weight:600}.cal-day small{font-size:8px;color:var(--gold-deep);font-weight:800}
+.cal-day.has{background:var(--gold-soft);border-color:#f2ddb6;color:var(--gold-deep)}
+.cats{display:flex;gap:5px;flex-wrap:wrap;margin-bottom:10px}
+.rewards{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.reward{background:#fff;border:1px solid var(--line);border-radius:12px;padding:11px 8px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:3px;box-shadow:var(--shadow)}
+.reward-ico{font-size:24px}.reward b{font-size:11px}.reward small{font-size:9px;color:var(--muted)}
+.reward strong{font-size:12px;color:var(--gold-deep)}.reward .btn{width:100%;margin-top:3px}
+.task.pending{background:#fffaf0}
+.btn[disabled]{opacity:.55;cursor:default}
+@media(max-width:760px){.rewards{grid-template-columns:repeat(2,1fr)}}
 .done-head{display:flex;align-items:center;justify-content:space-between;margin:18px 0 6px;font-size:11px;color:var(--muted)}
 .placeholder{padding:40px 16px;text-align:center;color:var(--muted);background:#fff;border:1px dashed var(--line);border-radius:var(--r)}
 .placeholder h2{color:var(--ink);font-size:17px;margin:0 0 5px}

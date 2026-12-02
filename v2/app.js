@@ -29,7 +29,7 @@
       { id: 'v2_m4', subject: '数学', title: '勾股定理', detail: '直角三角形中，a² + b² = c²。', known: false },
       { id: 'v2_m5', subject: '英语', title: 'environment', detail: '/ɪnˈvaɪrənmənt/ n. 环境', known: false },
       { id: 'v2_m6', subject: '物理', title: '光的反射定律', detail: '三线共面、两线分居、反射角等于入射角。', known: false }
-    ], rewards: [], redemptions: [], log: [], chat: [], chatMem: [], settings: { starGoal: 200 }, meta: { demo: false, parentPin: '', requireApproval: false, updatedAt: Date.now() }, _del: {} };
+    ], rewards: [['r1', '奶茶一杯', '🧋', 15, '零食'], ['r2', '30 分钟游戏时间', '🎮', 20, '游戏'], ['r3', '一包薯片', '🍟', 10, '零食'], ['r4', '一场电影', '🎬', 50, '出行'], ['r5', '一本课外书', '📚', 25, '文具'], ['r6', '1 小时游戏时间', '🕹️', 35, '游戏']].map(x => ({ id: x[0], name: x[1], icon: x[2], cost: x[3], cat: x[4] })), redemptions: [], log: [], chat: [], chatMem: [], settings: { starGoal: 200 }, meta: { demo: false, parentPin: '', requireApproval: false, updatedAt: Date.now() }, _del: {} };
   }
   function load() {
     try {
@@ -50,6 +50,8 @@
     s.mastery = Array.isArray(s.mastery) ? s.mastery : [];
     s.log = Array.isArray(s.log) ? s.log : [];
     s.redemptions = Array.isArray(s.redemptions) ? s.redemptions : [];
+    s.rewards = Array.isArray(s.rewards) ? s.rewards : [];
+    s.redemptions.forEach(x => { if (x && x.status !== 'pending' && x.status !== 'done') x.status = 'done'; });
     s.chat = Array.isArray(s.chat) ? s.chat : [];
     s.meta = s.meta && typeof s.meta === 'object' ? s.meta : {};
     s.tasks.forEach(t => {
@@ -62,7 +64,7 @@
     return s;
   }
   let state = load();
-  const ui = { page: 'today', viewDate: today() };
+  const ui = { page: 'today', viewDate: today(), rewardCat: '全部', calY: new Date().getFullYear(), calM: new Date().getMonth() };
 
   function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { toast('保存失败，请导出备份'); } }
   function totals() {
@@ -177,6 +179,48 @@
     const c = $('#v2clock'); if (c) c.textContent = timerText(rt.timer.left);
     const b = $('[data-act="timer-toggle"]'); if (b) b.textContent = '开始';
   }
+  function starsHTML() {
+    const t = totals(), y = ui.calY, m = ui.calM;
+    const first = new Date(y, m, 1).getDay(), days = new Date(y, m + 1, 0).getDate();
+    const byDay = {};
+    state.log.forEach(e => { const d = new Date(num(e.ts)); if (d.getFullYear() === y && d.getMonth() === m) byDay[d.getDate()] = (byDay[d.getDate()] || 0) + (e.delta > 0 ? e.delta : 0); });
+    let cells = '';
+    for (let i = 0; i < first; i++) cells += '<span class="cal-empty"></span>';
+    for (let d = 1; d <= days; d++) cells += `<span class="cal-day${byDay[d] ? ' has' : ''}"><b>${d}</b>${byDay[d] ? '<small>+' + byDay[d] + '</small>' : ''}</span>`;
+    return `<div class="head"><div><h1>我的星星</h1><p>每一颗都是认真换来的</p></div></div>
+      <div class="stats"><div class="stat"><b>${t.earned}</b><span>累计星星</span></div><div class="stat"><b>${t.used}</b><span>已用星星</span></div><div class="stat gold"><b>${t.balance}</b><span>剩余星星</span></div></div>
+      <div class="card"><div class="cal-head"><button class="btn ghost sm" data-act="cal-prev">‹</button><b>${y}年${m + 1}月</b><button class="btn ghost sm" data-act="cal-next">›</button></div>
+        <div class="cal-week">${'日一二三四五六'.split('').map(x => `<span>${x}</span>`).join('')}</div><div class="cal">${cells}</div></div>
+      <div class="done-head"><span>最近流水</span></div>
+      <div class="list">${state.log.length ? state.log.slice(0, 20).map(e => `<div class="task"><div class="task-main"><span class="task-title">${esc(e.reason || '星星调整')}</span><span class="task-meta">${new Date(num(e.ts)).toLocaleString('zh-CN')}</span></div><span class="pill" style="color:${e.delta > 0 ? 'var(--gold-deep)' : 'var(--primary-deep)'}">${e.delta > 0 ? '+' : ''}${e.delta} ★</span></div>`).join('') : '<div class="empty">还没有流水</div>'}</div>`;
+  }
+  function rewardHTML(r) {
+    const can = totals().balance >= r.cost;
+    return `<div class="reward"><span class="reward-ico">${esc(r.icon || '🎁')}</span><b>${esc(r.name)}</b><small>${esc(r.cat || '奖励')}</small><strong>${r.cost} ★</strong><button class="btn ${can ? 'primary' : 'ghost'} sm" data-act="redeem" data-id="${esc(r.id)}"${can ? '' : ' disabled'}>${can ? '兑换' : '还差 ' + (r.cost - totals().balance)}</button></div>`;
+  }
+  function rewardsHTML() {
+    const cats = ['全部', ...new Set((state.rewards || []).map(r => r.cat || '其他'))];
+    const list = (state.rewards || []).filter(r => ui.rewardCat === '全部' || (r.cat || '其他') === ui.rewardCat);
+    const pending = (state.redemptions || []).filter(x => x.status === 'pending').length;
+    return `<div class="head"><div><h1>我的要兑换</h1><p>${pending ? pending + ' 个待领取' : '兑换后找家长领取'}</p></div></div>
+      <div class="cats">${cats.map(c => `<button class="btn ${ui.rewardCat === c ? 'primary' : 'ghost'} sm" data-act="rcat" data-cat="${esc(c)}">${esc(c)}</button>`).join('')}</div>
+      <div class="rewards">${list.length ? list.map(rewardHTML).join('') : '<div class="empty">这个分类还没有奖励</div>'}</div>
+      <div class="done-head"><span>兑换记录</span></div>
+      <div class="list">${(state.redemptions || []).length ? state.redemptions.slice(0, 10).map(x => `<div class="task${x.status === 'pending' ? ' pending' : ''}"><div class="task-main"><span class="task-title">${esc(x.name)}</span><span class="task-meta">${new Date(num(x.ts)).toLocaleDateString('zh-CN')} · ${x.status === 'pending' ? '待领取' : '已领取'}</span></div><span class="pill">−${x.cost} ★</span></div>`).join('') : '<div class="empty">还没有兑换记录</div>'}</div>`;
+  }
+  function openRedeem(id) {
+    const r = (state.rewards || []).find(x => x.id === id); if (!r) return;
+    if (totals().balance < r.cost) { toast('星星不够'); return; }
+    const m = $('#modal');
+    m.innerHTML = `<div class="modal" role="dialog" aria-modal="true"><div class="modal-head"><b>兑换 ${esc(r.name)}</b><button data-close>×</button></div><div class="modal-body"><p style="margin:0;color:var(--muted)">消耗 <b>${r.cost} ★</b>，兑换后变成「待领取」，找家长领取。</p></div><div class="modal-foot"><button class="btn ghost" data-close>取消</button><button class="btn primary" data-act="confirm-redeem" data-id="${esc(id)}">确认兑换</button></div></div>`;
+    m.classList.add('on'); m.setAttribute('aria-hidden', 'false');
+  }
+  function confirmRedeem(id) {
+    const r = (state.rewards || []).find(x => x.id === id); if (!r) return;
+    if (totals().balance < r.cost) { closeModal(); toast('星星不够'); return; }
+    state.redemptions.unshift({ id: uid('rd'), ts: Date.now(), rewardId: r.id, name: r.name, icon: r.icon, cost: r.cost, status: 'pending' });
+    changeStars(-r.cost, '兑换 · ' + r.name, 'reward'); closeModal(); render(); toast('已兑换，待领取');
+  }
   function placeholder(page, title, text) {
     return `<div class="head"><div><h1>${esc(title)}</h1><p>v2 预览 · 正在迁移</p></div></div><div class="placeholder"><h2>${esc(title)}</h2><p>${esc(text)}</p><p>旧版 <a href="../index.html">返回稳定版</a></p></div>`;
   }
@@ -188,8 +232,8 @@
       today: todayHTML,
       exam: examHTML,
       mastery: masteryHTML,
-      stars: () => placeholder('stars', '我的星星', '月历、累计/已用/剩余、流水会迁到这里。'),
-      rewards: () => placeholder('rewards', '我的要兑换', '奖励目录、兑换、待领取会迁到这里。')
+      stars: starsHTML,
+      rewards: rewardsHTML
     };
     $('#page').innerHTML = (map[page] || map.today)();
   }
@@ -314,6 +358,11 @@
       else if (act === 'timer') openTimer(a.dataset.id);
       else if (act === 'timer-toggle') toggleTimer();
       else if (act === 'timer-reset') resetTimer();
+      else if (act === 'cal-prev') { ui.calM--; if (ui.calM < 0) { ui.calM = 11; ui.calY--; } render(); }
+      else if (act === 'cal-next') { ui.calM++; if (ui.calM > 11) { ui.calM = 0; ui.calY++; } render(); }
+      else if (act === 'rcat') { ui.rewardCat = a.dataset.cat || '全部'; render(); }
+      else if (act === 'redeem') openRedeem(a.dataset.id);
+      else if (act === 'confirm-redeem') confirmRedeem(a.dataset.id);
       return;
     }
     if (e.target.closest('[data-close]')) closeModal();
