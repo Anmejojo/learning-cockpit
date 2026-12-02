@@ -1,4 +1,4 @@
-/* =========================================================
+﻿/* =========================================================
    乐乐学习舱 · 效率学习 App 风
    cockpit.js · v1.0  2026-11-25
    结构：1 常量  2 工具  3 图标  4 演示数据  5 存储/迁移
@@ -13,7 +13,7 @@
   var BACKUP_KEY = 'lc_backups_v1';
   var LEGACY_KEY = 'lc_v3';
   var VERSION = 1;
-  var APP_VERSION = 'eff38';
+  var APP_VERSION = 'eff39';
   var PAGES = ['today', 'exam', 'mastery', 'stars', 'rewards'];
   var PAGE_TITLES = { today: '今天要做', exam: '考试赚星星', mastery: '初二必掌握', stars: '我的星星', rewards: '我的要兑换' };
   var SUB_ORDER = ['语文', '数学', '英语', '物理', '化学', '生物', '历史', '道法', '地理', '阅读', '习惯', '运动', '体育'];
@@ -1336,6 +1336,16 @@
     s.tasks = s.tasks.filter(function (t) { return !(s._del['task:' + t.id] && s._del['task:' + t.id] >= num(t.updatedAt || t.createdAt)); });
     s.rewards = s.rewards.filter(function (r) { return !(s._del['reward:' + r.id] && s._del['reward:' + r.id] >= num(r.updatedAt)); });
     s.examGoals = s.examGoals.filter(function (g) { return !(s._del['exam:' + g.id] && s._del['exam:' + g.id] >= num(g.updatedAt)); });
+    if (window.__skipHwSeed || /[?&]reset=1/.test(location.search)) { s.meta.hwSeed20261202 = true; } else if (!s.meta.hwSeed20261202) {
+      var hwDate = '2026-12-02';
+      [['物', '物理', '物理卷子一张'], ['数', '数学', '数学作业'], ['英', '英语', '英语预习下一课 + 卷子一张'], ['语', '语文', '语文背诵古诗5首']].forEach(function (x) {
+        var id = 'hw_20261202_' + x[0];
+        if (!s.tasks.some(function (t) { return t.id === id || (t.date === hwDate && t.title === x[2]); })) {
+          s.tasks.push({ id: id, subject: x[1], title: x[2], type: 'homework', stars: 1, done: false, date: hwDate, source: 'chat-20261202', createdAt: Date.now(), updatedAt: Date.now() });
+        }
+      });
+      s.meta.hwSeed20261202 = true;
+    }
     return s;
   }
   function ensureCatalogRewards(s) {
@@ -1741,6 +1751,38 @@
       '</div></header>';
     return html;
   }
+  function hwEntryHTML(isToday) {
+    return '<section class="hw-entry"><div class="hw-entry-ico">' + icon('book') + '</div><div class="hw-entry-copy"><strong>日常作业登记</strong><small>' + (isToday ? '把老师今天布置的作业一次记下来' : '补登这一天的作业') + '</small></div><button class="btn btn-soft btn-sm" type="button" data-act="open-hw">' + icon('plus') + '登记作业</button></section>';
+  }
+  function openHomeworkEntry() {
+    var date = ui.viewDate || dayKey(Date.now());
+    openModal({
+      title: '日常作业登记', icon: 'book', sub: '每行一条，格式：科目 内容',
+      body: '<div class="field"><label for="hwDate">日期</label><input id="hwDate" type="date" value="' + date + '"></div>' +
+        '<div class="field" style="margin-top:8px"><label for="hwText">作业内容</label><textarea id="hwText" rows="6" style="min-height:150px" placeholder="物理 卷子一张\n数学 作业\n英语 预习下一课 + 卷子一张\n语文 背诵古诗5首"></textarea></div>' +
+        '<p class="form-note" style="margin-top:7px">科目写在前面的词里即可；没有写的按「习惯」记录。重复的当天作业会自动跳过。</p>',
+      footer: '<button class="btn btn-ghost" type="button" data-close>取消</button><button class="btn btn-primary" type="button" data-act="save-hw">登记</button>'
+    });
+  }
+  function saveHomeworkEntry() {
+    var date = ($('#hwDate') || {}).value || ui.viewDate || dayKey(Date.now());
+    var raw = String((($('#hwText') || {}).value) || '');
+    var lines = raw.split(/\r?\n/).map(function (x) { return x.trim(); }).filter(Boolean);
+    if (!lines.length) { toast('先写一条作业'); return; }
+    var added = 0;
+    lines.forEach(function (line) {
+      var subject = '习惯', title = line;
+      for (var i = 0; i < TASK_SUBJECTS.length; i++) {
+        var s = TASK_SUBJECTS[i];
+        if (line.indexOf(s) === 0) { subject = s; title = line.slice(s.length).replace(/^[：:、\s]+/, '').trim() || (s + '作业'); break; }
+      }
+      if (state.tasks.some(function (t) { return t.date === date && t.title === title; })) return;
+      state.tasks.push({ id: uid('hw'), subject: subject, title: title, type: 'homework', stars: 1, done: false, date: date, source: 'daily-hw', createdAt: Date.now(), updatedAt: Date.now() });
+      added++;
+    });
+    save(); closeModal(); ui.viewDate = date; setPage('today'); render();
+    toast(added ? '已登记 ' + added + ' 条作业' : '这些作业已经登记过了', added ? 'success' : 'info');
+  }
   function renderToday() {
     var today = dayKey(Date.now());
     var viewDate = ui.viewDate || today;
@@ -1802,6 +1844,7 @@
       '<div class="stat is-primary"><b>' + doneTasks.length + '</b><span>已完成</span></div>' +
       '<div class="stat is-gold"><b>' + earned + '</b><span>' + (isToday ? '今日获得' : '当日获得') + ' <i class="star-mini">★</i></span></div>' +
       '</div>';
+    h += hwEntryHTML(isToday);
     if (pendingCount) {
       h += '<div class="approval-banner">' + icon('clock') +
         '<span><strong>' + pendingCount + ' 条任务等家长确认</strong>' +
@@ -4167,6 +4210,8 @@
       case 'toggle-answer': ui.answers[id] = !ui.answers[id]; render(); break;
       case 'judge-homework': judgeHomework(id); break;
       case 'add-task': openAddTask(); break;
+      case 'open-hw': openHomeworkEntry(); break;
+      case 'save-hw': saveHomeworkEntry(); break;
       case 'submit-task': submitTask(); break;
       case 'add-reward': openAddReward(); break;
       case 'submit-reward': submitReward(); break;
@@ -4392,9 +4437,11 @@
         history.replaceState(null, '', location.pathname + (q ? '?' + q : '') + (location.hash || ''));
       } catch (e2) { }
     }
+    if (resetRequested) window.__skipHwSeed = true;
     state = resetRequested ? normalizeState(seedState()) : loadState();
     ensureDevice();
     if (resetRequested) {
+      state.meta.hwSeed20261202 = true;
       state.meta.goalsImported = 1;
       state.meta.recordsImported = 1;
       state.meta.chatImported = 1;

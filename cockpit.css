@@ -1,4 +1,4 @@
-/* =========================================================
+﻿/* =========================================================
    乐乐学习舱 · 效率学习 App 风
    cockpit.css · v1.0  2026-11-25
    结构：1 基础  2 应用框架/侧栏  3 通用组件  4 今天要做
@@ -612,6 +612,17 @@ body[data-role="parent"] .task-row .tick{border-style:dashed;background:#fbf8fd}
 .score-table th,.score-table td{padding:6px;border-bottom:1px solid #f4eef7;text-align:right;white-space:nowrap}
 .score-table th:first-child,.score-table td:first-child{text-align:left}
 .score-table th{position:sticky;top:0;background:#fbf8fd;color:var(--muted);font-weight:750}
+.hw-entry{
+  display:flex;align-items:center;gap:10px;padding:10px 12px;margin-bottom:10px;
+  border-radius:12px;background:linear-gradient(100deg,#f8f4ff,#fff);
+  border:1px solid #e9ddf3;box-shadow:var(--shadow-sm);
+}
+.hw-entry-ico{width:34px;height:34px;flex:none;border-radius:10px;background:#efe6fa;color:var(--lilac);display:grid;place-items:center}
+.hw-entry-ico .ico{width:17px;height:17px}
+.hw-entry-copy{flex:1;min-width:0}
+.hw-entry-copy strong{display:block;font-size:12px;color:var(--ink)}
+.hw-entry-copy small{display:block;font-size:9.5px;color:var(--muted);margin-top:1px}
+.hw-entry .btn{flex:none}
 .exam-summary{
   display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:16px;
 }
@@ -1514,6 +1525,7 @@ body[data-role="parent"] .task-row .tick{border-style:dashed;background:#fbf8fd}
   .field input,.field select,.field textarea,.chat-compose input{font-size:16px}
 }
 @media (orientation:landscape) and (max-height:500px){
+  .hw-entry{display:none}
   .page-head-side.has-date{display:flex;width:auto;margin-left:auto;padding-top:0}
   .date-view{gap:4px}
   .date-view input{height:27px;font-size:10px;width:118px}
