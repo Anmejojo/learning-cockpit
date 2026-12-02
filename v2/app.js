@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 /* 乐乐学习舱 v2 · Phase 0：壳 / 今日任务 / 星星余额 / 添加任务 */
 'use strict';
 (() => {
@@ -54,6 +53,9 @@
     s.redemptions.forEach(x => { if (x && x.status !== 'pending' && x.status !== 'done') x.status = 'done'; });
     s.chat = Array.isArray(s.chat) ? s.chat : [];
     s.meta = s.meta && typeof s.meta === 'object' ? s.meta : {};
+    s.role = s.role === 'parent' ? 'parent' : 'student';
+    s.meta.requireApproval = !!s.meta.requireApproval;
+    if (s.role === 'parent' && sessionStorage.getItem('v2_parent_ok') !== '1') s.role = 'student';
     s.tasks.forEach(t => {
       if (!t || typeof t !== 'object') return;
       t.done = !!t.done;
@@ -81,6 +83,50 @@
     if (!delta) return;
     const e = { id: uid('lg'), ts: Date.now(), delta: Math.round(delta), reason, kind, ref };
     state.log.unshift(e); save();
+  }
+  function hashPin(pin) {
+    return crypto.subtle.digest('SHA-256', new TextEncoder().encode('lc_pin_v1:' + pin)).then(buf => [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join(''));
+  }
+  function openRole() {
+    const m = $('#modal'), parent = state.role === 'parent';
+    m.innerHTML = `<div class="modal" role="dialog" aria-modal="true"><div class="modal-head"><b>切换身份</b><button data-close>×</button></div>
+      <div class="modal-body"><p style="margin:0;color:var(--muted)">学生完成任务，家长布置/确认。</p>
+      <label class="check"><input id="v2approval" type="checkbox"${state.meta.requireApproval ? ' checked' : ''}${parent ? '' : ' disabled'}> 完成需家长确认</label></div>
+      <div class="modal-foot"><button class="btn ghost" data-close>取消</button><button class="btn primary" data-act="set-role" data-role="${parent ? 'student' : 'parent'}">${parent ? '切到学生端' : '进入家长端'}</button></div></div>`;
+    m.classList.add('on'); m.setAttribute('aria-hidden', 'false');
+  }
+  function setRole(role) {
+    if (role === 'student') {
+      state.role = 'student'; sessionStorage.removeItem('v2_parent_ok'); save(); closeModal(); render(); toast('已切到学生端'); return;
+    }
+    if (state.meta.parentPin) openPinEntry();
+    else openPinSet();
+  }
+  function openPinSet() {
+    const m = $('#modal');
+    m.innerHTML = `<div class="modal" role="dialog" aria-modal="true"><div class="modal-head"><b>设置家长 PIN</b><button data-close>×</button></div><div class="modal-body"><label>4–6 位数字</label><input id="v2pin1" type="password" inputmode="numeric" maxlength="6"><input id="v2pin2" type="password" inputmode="numeric" maxlength="6" placeholder="再输一次"></div><div class="modal-foot"><button class="btn ghost" data-close>取消</button><button class="btn primary" data-act="save-pin">保存</button></div></div>`;
+    m.classList.add('on'); m.setAttribute('aria-hidden', 'false'); setTimeout(() => $('#v2pin1')?.focus(), 50);
+  }
+  function savePin() {
+    const a = ($('#v2pin1')?.value || '').trim(), b = ($('#v2pin2')?.value || '').trim();
+    if (!/^\d{4,6}$/.test(a)) { toast('PIN 要 4–6 位数字'); return; }
+    if (a !== b) { toast('两次输入不一致'); return; }
+    hashPin(a).then(h => {
+      state.meta.parentPin = h; state.meta.parentPinAt = Date.now(); state.role = 'parent'; sessionStorage.setItem('v2_parent_ok', '1');
+      save(); closeModal(); render(); toast('已进入家长端');
+    });
+  }
+  function openPinEntry() {
+    const m = $('#modal');
+    m.innerHTML = `<div class="modal" role="dialog" aria-modal="true"><div class="modal-head"><b>输入家长 PIN</b><button data-close>×</button></div><div class="modal-body"><input id="v2pin" type="password" inputmode="numeric" maxlength="6" placeholder="家长 PIN"></div><div class="modal-foot"><button class="btn ghost" data-close>取消</button><button class="btn primary" data-act="verify-pin">进入</button></div></div>`;
+    m.classList.add('on'); m.setAttribute('aria-hidden', 'false'); setTimeout(() => $('#v2pin')?.focus(), 50);
+  }
+  function verifyPin() {
+    const pin = ($('#v2pin')?.value || '').trim();
+    hashPin(pin).then(h => {
+      if (h !== state.meta.parentPin) { toast('PIN 不对'); return; }
+      state.role = 'parent'; sessionStorage.setItem('v2_parent_ok', '1'); save(); closeModal(); render(); toast('已进入家长端');
+    });
   }
   function tasksForToday() { return state.tasks.filter(t => (t.date || today()) === today()); }
   function viewTasks() { return state.tasks.filter(t => (t.date || today()) === ui.viewDate); }
@@ -110,7 +156,8 @@
       <button class="tick" data-act="toggle" data-id="${esc(t.id)}" aria-label="${t.done ? '撤销完成' : '完成任务'}" aria-pressed="${t.done}">✓</button>
       <button class="task-main" data-act="edit" data-id="${esc(t.id)}" aria-label="编辑 ${esc(t.title)}"><span class="task-title">${esc(t.title)}</span>
         <span class="task-meta"><span class="tag">${esc(t.subject || '其他')}</span>${t.repeat ? '<span>重复</span>' : ''}${t.repeatOf ? '<span>周期</span>' : ''}${t.carriedFrom ? '<span>结转</span>' : ''}${t.pendingApproval ? '<span>待确认</span>' : ''}</span></button>
-      <span class="pill">${t.done ? '已完成' : '+' + t.stars + ' ★'}</span>
+      <span class="pill">${t.pendingApproval ? '待确认' : t.done ? '已完成' : '+' + t.stars + ' ★'}</span>
+      ${t.pendingApproval && state.role === 'parent' ? `<button class="btn primary sm" data-act="approve" data-id="${esc(t.id)}">确认</button><button class="btn ghost sm" data-act="reject" data-id="${esc(t.id)}">退回</button>` : ''}
       ${t.type === 'timer' ? `<button class="btn ghost sm" data-act="timer" data-id="${esc(t.id)}">计时</button>` : ''}
     </div>`;
   }
@@ -206,7 +253,7 @@
       <div class="cats">${cats.map(c => `<button class="btn ${ui.rewardCat === c ? 'primary' : 'ghost'} sm" data-act="rcat" data-cat="${esc(c)}">${esc(c)}</button>`).join('')}</div>
       <div class="rewards">${list.length ? list.map(rewardHTML).join('') : '<div class="empty">这个分类还没有奖励</div>'}</div>
       <div class="done-head"><span>兑换记录</span></div>
-      <div class="list">${(state.redemptions || []).length ? state.redemptions.slice(0, 10).map(x => `<div class="task${x.status === 'pending' ? ' pending' : ''}"><div class="task-main"><span class="task-title">${esc(x.name)}</span><span class="task-meta">${new Date(num(x.ts)).toLocaleDateString('zh-CN')} · ${x.status === 'pending' ? '待领取' : '已领取'}</span></div><span class="pill">−${x.cost} ★</span></div>`).join('') : '<div class="empty">还没有兑换记录</div>'}</div>`;
+      <div class="list">${(state.redemptions || []).length ? state.redemptions.slice(0, 10).map(x => `<div class="task${x.status === 'pending' ? ' pending' : ''}"><div class="task-main"><span class="task-title">${esc(x.name)}</span><span class="task-meta">${new Date(num(x.ts)).toLocaleDateString('zh-CN')} · ${x.status === 'pending' ? '待领取' : '已领取'}</span></div>${x.status === 'pending' && state.role === 'parent' ? `<button class="btn primary sm" data-act="fulfill" data-id="${esc(x.id)}">标记已领取</button>` : ''}<span class="pill">−${x.cost} ★</span></div>`).join('') : '<div class="empty">还没有兑换记录</div>'}</div>`;
   }
   function openRedeem(id) {
     const r = (state.rewards || []).find(x => x.id === id); if (!r) return;
@@ -221,6 +268,11 @@
     state.redemptions.unshift({ id: uid('rd'), ts: Date.now(), rewardId: r.id, name: r.name, icon: r.icon, cost: r.cost, status: 'pending' });
     changeStars(-r.cost, '兑换 · ' + r.name, 'reward'); closeModal(); render(); toast('已兑换，待领取');
   }
+  function fulfillReward(id) {
+    if (state.role !== 'parent') { toast('切到家长端才能确认领取'); return; }
+    const x = (state.redemptions || []).find(r => r.id === id); if (!x || x.status !== 'pending') return;
+    x.status = 'done'; x.fulfilledAt = Date.now(); save(); render(); toast('已标记领取');
+  }
   function placeholder(page, title, text) {
     return `<div class="head"><div><h1>${esc(title)}</h1><p>v2 预览 · 正在迁移</p></div></div><div class="placeholder"><h2>${esc(title)}</h2><p>${esc(text)}</p><p>旧版 <a href="../index.html">返回稳定版</a></p></div>`;
   }
@@ -228,6 +280,7 @@
     const page = ui.page;
     $('#balance').textContent = totals().balance;
     $$('#nav button').forEach(b => b.classList.toggle('on', b.dataset.page === page));
+    const rb = $('#roleBtn'); if (rb) rb.textContent = state.role === 'parent' ? '切到学生端' : '切换家长端';
     const map = {
       today: todayHTML,
       exam: examHTML,
@@ -243,8 +296,13 @@
     clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('on'), 2200);
   }
   function toggle(id) {
+    if (state.role === 'parent') { toast('家长端不能代打卡'); return; }
     if (ui.viewDate !== today()) { toast('只能完成今天的任务'); return; }
     const t = findTask(id); if (!t) return;
+    if (t.pendingApproval) { toast('已经提交，等家长确认'); return; }
+    if (state.meta.requireApproval && !t.done) {
+      t.pendingApproval = true; t.submittedAt = Date.now(); t.updatedAt = Date.now(); save(); render(); toast('已提交，等家长确认'); return;
+    }
     if (t.done) {
       t.done = false;
       changeStars(-num(t.awardedStars, t.stars), '撤销 · ' + t.title, 'undo', 'task-undo:' + t.id + ':' + num(t.awardSeq, 0));
@@ -255,6 +313,18 @@
       toast('+' + t.stars + ' 颗星星');
     }
     save(); render();
+  }
+  function approveTask(id) {
+    if (state.role !== 'parent') { toast('切到家长端才能确认'); return; }
+    const t = findTask(id); if (!t || !t.pendingApproval) return;
+    t.pendingApproval = false; t.done = true; t.doneAt = Date.now(); t.awardedStars = t.stars; t.awardSeq = num(t.awardSeq, 0) + 1; t.updatedAt = Date.now();
+    changeStars(t.stars, '完成 · ' + t.title, 'task', 'task:' + t.id + ':' + t.awardSeq);
+    save(); render(); toast('已确认 +' + t.stars);
+  }
+  function rejectTask(id) {
+    if (state.role !== 'parent') return;
+    const t = findTask(id); if (!t) return;
+    t.pendingApproval = false; delete t.submittedAt; t.updatedAt = Date.now(); save(); render(); toast('已退回');
   }
   function examHTML() {
     const gs = state.examGoals || [], done = gs.filter(g => g.done);
@@ -358,19 +428,27 @@
       else if (act === 'timer') openTimer(a.dataset.id);
       else if (act === 'timer-toggle') toggleTimer();
       else if (act === 'timer-reset') resetTimer();
+      else if (act === 'save-pin') savePin();
+      else if (act === 'verify-pin') verifyPin();
+      else if (act === 'approve') approveTask(a.dataset.id);
+      else if (act === 'reject') rejectTask(a.dataset.id);
       else if (act === 'cal-prev') { ui.calM--; if (ui.calM < 0) { ui.calM = 11; ui.calY--; } render(); }
       else if (act === 'cal-next') { ui.calM++; if (ui.calM > 11) { ui.calM = 0; ui.calY++; } render(); }
       else if (act === 'rcat') { ui.rewardCat = a.dataset.cat || '全部'; render(); }
       else if (act === 'redeem') openRedeem(a.dataset.id);
       else if (act === 'confirm-redeem') confirmRedeem(a.dataset.id);
+      else if (act === 'fulfill') fulfillReward(a.dataset.id);
+      else if (act === 'set-role') { const r = a.dataset.role; if (r === 'student') setRole('student'); else setRole('parent'); }
       return;
     }
     if (e.target.closest('[data-close]')) closeModal();
   });
   document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
+  $('#roleBtn')?.addEventListener('click', openRole);
   $('#modal').addEventListener('click', e => { if (e.target.id === 'modal') closeModal(); });
   document.addEventListener('change', e => {
     if (e.target.id === 'v2date' && /^\d{4}-\d{2}-\d{2}$/.test(e.target.value)) { ui.viewDate = e.target.value; render(); }
+    if (e.target.id === 'v2approval' && state.role === 'parent') { state.meta.requireApproval = e.target.checked; save(); toast(e.target.checked ? '已开启家长确认' : '已关闭家长确认'); }
   });
   rollTasks();
   ensureRepeat();

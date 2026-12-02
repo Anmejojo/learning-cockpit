@@ -1,4 +1,4 @@
-:root{
+﻿:root{
   --bg:#f6f2f8;--panel:#fff;--ink:#3b3342;--muted:#6a5f75;--line:#eee4f1;
   --primary:#e9615a;--primary-deep:#b53d37;--primary-soft:#fdeceb;
   --gold:#d69a2d;--gold-soft:#fff4d9;--gold-deep:#8a5f18;
@@ -72,6 +72,8 @@ main{margin-left:210px;padding:26px 30px 40px;max-width:1180px}
 .reward strong{font-size:12px;color:var(--gold-deep)}.reward .btn{width:100%;margin-top:3px}
 .task.pending{background:#fffaf0}
 .btn[disabled]{opacity:.55;cursor:default}
+.check{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--ink);padding:8px;border:1px solid var(--line);border-radius:8px}
+.check input{width:16px;height:16px;accent-color:var(--primary)}
 @media(max-width:760px){.rewards{grid-template-columns:repeat(2,1fr)}}
 .done-head{display:flex;align-items:center;justify-content:space-between;margin:18px 0 6px;font-size:11px;color:var(--muted)}
 .placeholder{padding:40px 16px;text-align:center;color:var(--muted);background:#fff;border:1px dashed var(--line);border-radius:var(--r)}
