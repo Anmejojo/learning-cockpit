@@ -1,4 +1,4 @@
-﻿/* =========================================================
+/* =========================================================
    乐乐学习舱 · 效率学习 App 风
    cockpit.js · v1.0  2026-11-25
    结构：1 常量  2 工具  3 图标  4 演示数据  5 存储/迁移
@@ -1070,7 +1070,7 @@
         log.push({ id: uid('lg'), ts: ts, delta: (type === 'use' || pts < 0) ? -Math.abs(pts) : Math.abs(pts), reason: p.source || p.reason || '旧版星星记录', kind: 'legacy' });
       }
     }
-    if (!log.length && !(Array.isArray(o.hw) && o.hw.length) && !(Array.isArray(o.tasks) && o.tasks.length) && !(Array.isArray(o.checks) && o.checks.length) && !(Array.isArray(o.smallGoals) && o.smallGoals.length) && !(Array.isArray(o._chat) && o._chat.length) && !(Array.isArray(o._mem) && o._mem.length)) return null;
+    if (!log.length && !(Array.isArray(o.hw) && o.hw.length) && !(Array.isArray(o.tasks) && o.tasks.length) && !(Array.isArray(o.checks) && o.checks.length) && !(Array.isArray(o.smallGoals) && o.smallGoals.length) && !(Array.isArray(o._chat) && o._chat.length) && !(Array.isArray(o._mem) && o._mem.length) && !(Array.isArray(o.exams) && o.exams.length)) return null;
     log.sort(function (a, b) { return b.ts - a.ts; });
     /* 旧数据可能很多：保留最近 1200 条，早年的净额合并成一条，保证余额不丢 */
     if (log.length > 1200) {
@@ -1194,6 +1194,7 @@
       log: log,
       tasks: legacyTasks,
       goals: legacyGoals,
+      exams: Array.isArray(o.exams) ? o.exams : [],
       chat: legacyChat,
       chatMem: legacyMem
     };
@@ -1479,6 +1480,7 @@
         s.meta.legacyTasks = 0;
       }
       s.examGoals = legacy.goals || [];
+      s.exams = legacy.exams || [];
       s.chat = legacy.chat || [];
       s.chatMem = legacy.chatMem || [];
       s.meta.goalsImported = 1;
