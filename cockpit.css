@@ -1,4 +1,4 @@
-﻿/* =========================================================
+/* =========================================================
    乐乐学习舱 · 效率学习 App 风
    cockpit.css · v1.0  2026-11-25
    结构：1 基础  2 应用框架/侧栏  3 通用组件  4 今天要做
@@ -600,6 +600,10 @@ body[data-role="parent"] .task-row .tick{border-style:dashed;background:#fbf8fd}
 .score-latest b{color:var(--ink-2)}.score-latest strong{color:var(--ink);font-size:13px}
 .score-diff{font-size:9px;font-weight:850;margin-left:5px}.score-diff.up,.score-table .up{color:var(--sage-deep)}.score-diff.down,.score-table .down{color:var(--primary-deep)}
 .score-card-actions{display:flex;gap:6px;flex-wrap:wrap}
+.score-base-note{font-size:9.5px;color:var(--lilac);margin-top:4px;font-weight:700}
+.score-baseline{margin-top:10px;padding-top:9px;border-top:1px dashed #f0e4d6}
+.score-baseline-head{font-size:10px;color:var(--muted);margin-bottom:5px}
+.score-baseline-head b{color:var(--gold-deep);font-size:12px}
 .score-spark{display:flex;align-items:flex-end;gap:5px;height:36px;margin-top:8px}
 .score-spark span{flex:1;max-width:40px;border-radius:4px 4px 0 0;background:linear-gradient(180deg,#f3c66d,#e7a93c);opacity:.8}
 .score-selects{display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin-bottom:9px}

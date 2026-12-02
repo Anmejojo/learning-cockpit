@@ -13,7 +13,7 @@
   var BACKUP_KEY = 'lc_backups_v1';
   var LEGACY_KEY = 'lc_v3';
   var VERSION = 1;
-  var APP_VERSION = 'eff39';
+  var APP_VERSION = 'eff40';
   var PAGES = ['today', 'exam', 'mastery', 'stars', 'rewards'];
   var PAGE_TITLES = { today: '今天要做', exam: '考试赚星星', mastery: '初二必掌握', stars: '我的星星', rewards: '我的要兑换' };
   var SUB_ORDER = ['语文', '数学', '英语', '物理', '化学', '生物', '历史', '道法', '地理', '阅读', '习惯', '运动', '体育'];
@@ -304,6 +304,7 @@
       tasks: seedTaskList,
       examGoals: seedExam(),
       exams: [],
+      baselines: {},
       mastery: seedMastery(),
       rewards: seedRewards(),
       redemptions: [
@@ -648,6 +649,7 @@
     out.tasks = cloudMergeList(l.tasks, r.tasks, cloudKeyTask, cloudItemTs, localNewer);
     out.examGoals = cloudMergeList(l.examGoals, r.examGoals, cloudKeyExam, cloudItemTs, localNewer);
     out.exams = cloudMergeList(l.exams || [], r.exams || [], function (x) { return 'examid:' + x.id; }, cloudItemTs, localNewer);
+    out.baselines = Object.assign({}, r.baselines || {}, l.baselines || {});
     out.rewards = cloudMergeList(l.rewards, r.rewards, function (x) { return 'id:' + x.id; }, cloudItemTs, localNewer);
     out.mastery = cloudMergeList(l.mastery, r.mastery, function (x) { return 'id:' + x.id; }, cloudItemTs, localNewer);
     out.log = cloudMergeList(l.log, r.log, cloudKeyLog, cloudItemTs, localNewer);
@@ -1070,7 +1072,7 @@
         log.push({ id: uid('lg'), ts: ts, delta: (type === 'use' || pts < 0) ? -Math.abs(pts) : Math.abs(pts), reason: p.source || p.reason || '旧版星星记录', kind: 'legacy' });
       }
     }
-    if (!log.length && !(Array.isArray(o.hw) && o.hw.length) && !(Array.isArray(o.tasks) && o.tasks.length) && !(Array.isArray(o.checks) && o.checks.length) && !(Array.isArray(o.smallGoals) && o.smallGoals.length) && !(Array.isArray(o._chat) && o._chat.length) && !(Array.isArray(o._mem) && o._mem.length) && !(Array.isArray(o.exams) && o.exams.length)) return null;
+    if (!log.length && !(Array.isArray(o.hw) && o.hw.length) && !(Array.isArray(o.tasks) && o.tasks.length) && !(Array.isArray(o.checks) && o.checks.length) && !(Array.isArray(o.smallGoals) && o.smallGoals.length) && !(Array.isArray(o._chat) && o._chat.length) && !(Array.isArray(o._mem) && o._mem.length) && !(Array.isArray(o.exams) && o.exams.length) && !(o.bl && Object.keys(o.bl).length)) return null;
     log.sort(function (a, b) { return b.ts - a.ts; });
     /* 旧数据可能很多：保留最近 1200 条，早年的净额合并成一条，保证余额不丢 */
     if (log.length > 1200) {
@@ -1195,6 +1197,7 @@
       tasks: legacyTasks,
       goals: legacyGoals,
       exams: Array.isArray(o.exams) ? o.exams : [],
+      baselines: o.bl && typeof o.bl === 'object' ? o.bl : {},
       chat: legacyChat,
       chatMem: legacyMem
     };
@@ -1210,6 +1213,8 @@
     s.tasks = Array.isArray(s.tasks) ? s.tasks : base.tasks;
     s.examGoals = Array.isArray(s.examGoals) ? s.examGoals : base.examGoals;
     s.exams = Array.isArray(s.exams) ? s.exams : [];
+    s.baselines = s.baselines && typeof s.baselines === 'object' && !Array.isArray(s.baselines) ? s.baselines : {};
+    Object.keys(s.baselines).forEach(function (k) { var v = num(s.baselines[k], NaN); if (!isFinite(v)) delete s.baselines[k]; else s.baselines[k] = v; });
     s.mastery = Array.isArray(s.mastery) ? s.mastery : base.mastery;
     s.rewards = Array.isArray(s.rewards) ? s.rewards : base.rewards;
     s.redemptions = Array.isArray(s.redemptions) ? s.redemptions : [];
@@ -1336,7 +1341,7 @@
     s.tasks = s.tasks.filter(function (t) { return !(s._del['task:' + t.id] && s._del['task:' + t.id] >= num(t.updatedAt || t.createdAt)); });
     s.rewards = s.rewards.filter(function (r) { return !(s._del['reward:' + r.id] && s._del['reward:' + r.id] >= num(r.updatedAt)); });
     s.examGoals = s.examGoals.filter(function (g) { return !(s._del['exam:' + g.id] && s._del['exam:' + g.id] >= num(g.updatedAt)); });
-    if (window.__skipHwSeed || /[?&]reset=1/.test(location.search)) { s.meta.hwSeed20261202 = true; } else if (!s.meta.hwSeed20261202) {
+    if (window.__skipHwSeed || /[?&]reset=1/.test(location.search)) { s.meta.hwSeed20261202 = true; } else if (!s.meta.hwSeed20261202 && !num(s.meta.legacyTasks)) {
       var hwDate = '2026-12-02';
       [['物', '物理', '物理卷子一张'], ['数', '数学', '数学作业'], ['英', '英语', '英语预习下一课 + 卷子一张'], ['语', '语文', '语文背诵古诗5首']].forEach(function (x) {
         var id = 'hw_20261202_' + x[0];
@@ -1459,6 +1464,14 @@
       s.meta.examsImported = 1;
       changed = true;
     }
+    if (!num(s.meta.baselinesImported)) {
+      if (legacy.baselines && Object.keys(legacy.baselines).length) {
+        s.baselines = Object.assign({}, legacy.baselines, s.baselines || {});
+        changed = true;
+      }
+      s.meta.baselinesImported = 1;
+      changed = true;
+    }
     return changed;
   }
   function loadState() {
@@ -1491,6 +1504,7 @@
       }
       s.examGoals = legacy.goals || [];
       s.exams = legacy.exams || [];
+      s.baselines = legacy.baselines || {};
       s.chat = legacy.chat || [];
       s.chatMem = legacy.chatMem || [];
       s.meta.goalsImported = 1;
@@ -2079,6 +2093,22 @@
     });
   }
 
+  function baselineTotals() {
+    var got = 0, full = 0, n = 0;
+    SCORE_SUBJECTS.forEach(function (s) { if (state.baselines && state.baselines[s[0]] != null) { got += num(state.baselines[s[0]]); full += s[2]; n++; } });
+    return { got: got, full: full, pct: full ? got / full * 100 : 0, n: n };
+  }
+  function baselineHTML(latest) {
+    var b = baselineTotals();
+    if (!b.n) return '';
+    var rows = SCORE_SUBJECTS.filter(function (s) { return state.baselines[s[0]] != null; }).map(function (s) {
+      var base = num(state.baselines[s[0]]), now = latest && latest.scores && latest.scores[s[0]] != null ? num(latest.scores[s[0]]) : null;
+      var d = now == null ? null : now - base;
+      return '<tr><td>' + s[1] + '</td><td>' + base + '/' + s[2] + '</td><td>' + (now == null ? '—' : now + '/' + s[2]) + '</td><td class="' + (d > 0 ? 'up' : d < 0 ? 'down' : '') + '">' + (d == null ? '—' : (d > 0 ? '+' : '') + d) + '</td></tr>';
+    }).join('');
+    return '<div class="score-baseline"><div class="score-baseline-head">考高中基础成绩 <b>' + b.got + '/' + b.full + '</b>（' + b.pct.toFixed(1) + '%）</div>' +
+      '<div class="score-table-wrap" style="max-height:24vh"><table class="score-table"><thead><tr><th>科目</th><th>基础</th><th>最近</th><th>变化</th></tr></thead><tbody>' + rows + '</tbody></table></div></div>';
+  }
   function scoreTotals(ex) {
     var got = 0, full = 0;
     SCORE_SUBJECTS.forEach(function (s) { var v = num(ex.scores && ex.scores[s[0]], 0); if (v) { got += v; full += s[2]; } });
@@ -2093,6 +2123,7 @@
     return '<section class="score-card"><div class="score-card-top"><div><div class="score-eyebrow">成绩统计</div>' +
       (latest ? '<div class="score-latest"><b>' + esc(latest.date || '') + '</b> ' + esc(latest.examType || '考试') + ' · 总分 <strong>' + t.got + '/' + t.full + '</strong>（' + t.pct.toFixed(1) + '%）' + (diff == null ? '' : '<span class="score-diff ' + (diff >= 0 ? 'up' : 'down') + '">' + (diff >= 0 ? '↑ ' : '↓ ') + Math.abs(diff).toFixed(1) + ' 分</span>') + '</div>'
         : '<div class="score-latest muted">还没有录入成绩。经典版的历史成绩会自动导入。</div>') +
+      (baselineTotals().n ? '<div class="score-base-note">考高中基础：' + baselineTotals().got + '/' + baselineTotals().full + '（' + baselineTotals().pct.toFixed(1) + '%）</div>' : '') +
       '</div><div class="score-card-actions"><button class="btn btn-soft btn-sm" type="button" data-act="open-scores">成绩看板对比</button>' +
       (state.role === 'parent' ? '<button class="btn btn-primary btn-sm" type="button" data-act="add-score">录入成绩</button>' : '') + '</div></div>' +
       (list.length > 1 ? '<div class="score-spark">' + list.slice(0, 6).reverse().map(function (e) { var x = scoreTotals(e); return '<span style="height:' + Math.max(8, Math.min(100, x.pct)) + '%" title="' + esc(e.date + ' ' + e.examType + ' ' + x.pct.toFixed(1) + '%') + '"></span>'; }).join('') + '</div>' : '') +
@@ -2114,6 +2145,7 @@
     return '<div class="score-selects"><select id="scoreA">' + opts(a.id) + '</select><span>对比</span><select id="scoreB">' + opts(b.id) + '</select><button class="btn btn-primary btn-sm" type="button" data-act="score-compare">更新</button></div>' +
       '<div class="score-kpis"><div class="score-kpi"><span>本次</span><b>' + ta.pct.toFixed(1) + '%</b><small>' + ta.got + '/' + ta.full + '</small></div><div class="score-kpi"><span>对比</span><b>' + tb.pct.toFixed(1) + '%</b><small>' + tb.got + '/' + tb.full + '</small></div><div class="score-kpi"><span>变化</span><b class="' + (ta.pct >= tb.pct ? 'up' : 'down') + '">' + (ta.pct >= tb.pct ? '+' : '') + (ta.pct - tb.pct).toFixed(1) + '</b><small>百分点</small></div></div>' +
       '<div class="score-table-wrap"><table class="score-table"><thead><tr><th>科目</th><th>本次</th><th>对比</th><th>差值</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
+      baselineHTML(a) +
       '<p class="form-note" style="margin-top:8px">只统计本次或对比中录过的科目；缺考显示为 —。</p>';
   }
   function openScoreDashboard() {
