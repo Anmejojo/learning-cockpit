@@ -13,7 +13,7 @@
   var BACKUP_KEY = 'lc_backups_v1';
   var LEGACY_KEY = 'lc_v3';
   var VERSION = 1;
-  var APP_VERSION = 'eff37';
+  var APP_VERSION = 'eff38';
   var PAGES = ['today', 'exam', 'mastery', 'stars', 'rewards'];
   var PAGE_TITLES = { today: '今天要做', exam: '考试赚星星', mastery: '初二必掌握', stars: '我的星星', rewards: '我的要兑换' };
   var SUB_ORDER = ['语文', '数学', '英语', '物理', '化学', '生物', '历史', '道法', '地理', '阅读', '习惯', '运动', '体育'];
@@ -21,6 +21,7 @@
   var TASK_SUBJECTS = ['语文', '数学', '英语', '物理', '化学', '生物', '历史', '道法', '地理', '阅读', '习惯', '运动', '体育'];
   var REWARD_CATS = ['全部', '游戏', '零食', '出行', '文具', '心愿', '电脑'];
   var CATALOG_VERSION = 3;
+  var SCORE_SUBJECTS = [['chinese', '语文', 150], ['math', '数学', 150], ['english', '英语', 150], ['physics', '物理', 100], ['dao', '道法', 100], ['history', '历史', 100], ['geo', '地理', 100], ['bio', '生物', 100], ['pe', '体育', 40]]; 
   var PC_PRICE_PER_STAR = 20;
   var CHAT_AI_URL = 'https://jiajia-study-d6gjyod13d77728d6-1483465315.ap-shanghai.app.tcloudbase.com/ai';
   var CLOUD_REST = 'https://jiajia-study-d6gjyod13d77728d6.api.tcloudbasegateway.com/v1/rdb/rest/study_data';
@@ -302,6 +303,7 @@
       role: 'student',
       tasks: seedTaskList,
       examGoals: seedExam(),
+      exams: [],
       mastery: seedMastery(),
       rewards: seedRewards(),
       redemptions: [
@@ -645,6 +647,7 @@
     var out = JSON.parse(JSON.stringify(localNewer ? l : r));
     out.tasks = cloudMergeList(l.tasks, r.tasks, cloudKeyTask, cloudItemTs, localNewer);
     out.examGoals = cloudMergeList(l.examGoals, r.examGoals, cloudKeyExam, cloudItemTs, localNewer);
+    out.exams = cloudMergeList(l.exams || [], r.exams || [], function (x) { return 'examid:' + x.id; }, cloudItemTs, localNewer);
     out.rewards = cloudMergeList(l.rewards, r.rewards, function (x) { return 'id:' + x.id; }, cloudItemTs, localNewer);
     out.mastery = cloudMergeList(l.mastery, r.mastery, function (x) { return 'id:' + x.id; }, cloudItemTs, localNewer);
     out.log = cloudMergeList(l.log, r.log, cloudKeyLog, cloudItemTs, localNewer);
@@ -1205,6 +1208,7 @@
     if (s.role !== 'parent' && s.role !== 'student') s.role = 'student';
     s.tasks = Array.isArray(s.tasks) ? s.tasks : base.tasks;
     s.examGoals = Array.isArray(s.examGoals) ? s.examGoals : base.examGoals;
+    s.exams = Array.isArray(s.exams) ? s.exams : [];
     s.mastery = Array.isArray(s.mastery) ? s.mastery : base.mastery;
     s.rewards = Array.isArray(s.rewards) ? s.rewards : base.rewards;
     s.redemptions = Array.isArray(s.redemptions) ? s.redemptions : [];
@@ -1427,6 +1431,21 @@
         changed = true;
       }
       s.meta.chatImported = 1;
+      changed = true;
+    }
+    if (!num(s.meta.examsImported)) {
+      if (Array.isArray(legacy.exams) && legacy.exams.length) {
+        s.exams = Array.isArray(s.exams) ? s.exams : [];
+        legacy.exams.forEach(function (e) {
+          if (!e || !e.scores) return;
+          var id = 'lg_exam_' + String(e.id || (e.date + '_' + e.examType));
+          if (!s.exams.some(function (x) { return String(x.id) === id || (x.date === e.date && x.examType === e.examType); })) {
+            s.exams.push({ id: id, date: e.date || '', sem: e.sem || '', examType: e.examType || '考试', scores: e.scores, status: e.status || 'approved', ts: num(e.ts, Date.now()), updatedAt: num(e.ts, Date.now()) });
+          }
+        });
+        changed = true;
+      }
+      s.meta.examsImported = 1;
       changed = true;
     }
     return changed;
@@ -2015,7 +2034,75 @@
     });
   }
 
-  /* ---------- 8. 页面渲染 · 考试赚星星 ---------- */
+  function scoreTotals(ex) {
+    var got = 0, full = 0;
+    SCORE_SUBJECTS.forEach(function (s) { var v = num(ex.scores && ex.scores[s[0]], 0); if (v) { got += v; full += s[2]; } });
+    return { got: got, full: full, pct: full ? got / full * 100 : 0 };
+  }
+  function sortedExams() {
+    return (state.exams || []).slice().sort(function (a, b) { return String(b.date).localeCompare(String(a.date)); });
+  }
+  function scoreCardHTML() {
+    var list = sortedExams(), latest = list[0], prev = list[1], t = latest ? scoreTotals(latest) : null;
+    var diff = latest && prev && scoreTotals(prev).full ? t.pct - scoreTotals(prev).pct : null;
+    return '<section class="score-card"><div class="score-card-top"><div><div class="score-eyebrow">成绩统计</div>' +
+      (latest ? '<div class="score-latest"><b>' + esc(latest.date || '') + '</b> ' + esc(latest.examType || '考试') + ' · 总分 <strong>' + t.got + '/' + t.full + '</strong>（' + t.pct.toFixed(1) + '%）' + (diff == null ? '' : '<span class="score-diff ' + (diff >= 0 ? 'up' : 'down') + '">' + (diff >= 0 ? '↑ ' : '↓ ') + Math.abs(diff).toFixed(1) + ' 分</span>') + '</div>'
+        : '<div class="score-latest muted">还没有录入成绩。经典版的历史成绩会自动导入。</div>') +
+      '</div><div class="score-card-actions"><button class="btn btn-soft btn-sm" type="button" data-act="open-scores">成绩看板对比</button>' +
+      (state.role === 'parent' ? '<button class="btn btn-primary btn-sm" type="button" data-act="add-score">录入成绩</button>' : '') + '</div></div>' +
+      (list.length > 1 ? '<div class="score-spark">' + list.slice(0, 6).reverse().map(function (e) { var x = scoreTotals(e); return '<span style="height:' + Math.max(8, Math.min(100, x.pct)) + '%" title="' + esc(e.date + ' ' + e.examType + ' ' + x.pct.toFixed(1) + '%') + '"></span>'; }).join('') + '</div>' : '') +
+      '</section>';
+  }
+  function scoreBoardHTML(aId, bId) {
+    var list = sortedExams();
+    if (!list.length) return '<div class="empty" style="padding:24px"><b>还没有成绩记录</b>家长录入后就能看趋势和科目对比。</div>';
+    var a = list.filter(function (x) { return x.id === aId; })[0] || list[0];
+    var b = list.filter(function (x) { return x.id === bId; })[0] || list[1] || list[0];
+    var ta = scoreTotals(a), tb = scoreTotals(b);
+    var opts = function (sel) { return list.map(function (e) { return '<option value="' + esc(e.id) + '"' + (e.id === sel ? ' selected' : '') + '>' + esc((e.date || '') + ' ' + (e.examType || '考试')) + '</option>'; }).join(''); };
+    var rows = SCORE_SUBJECTS.map(function (s) {
+      var av = a.scores && a.scores[s[0]] != null ? num(a.scores[s[0]]) : null, bv = b.scores && b.scores[s[0]] != null ? num(b.scores[s[0]]) : null;
+      if (av == null && bv == null) return '';
+      var d = av != null && bv != null ? av - bv : null;
+      return '<tr><td>' + s[1] + '</td><td>' + (av == null ? '—' : av + '/' + s[2]) + '</td><td>' + (bv == null ? '—' : bv + '/' + s[2]) + '</td><td class="' + (d > 0 ? 'up' : d < 0 ? 'down' : '') + '">' + (d == null ? '—' : (d > 0 ? '+' : '') + d) + '</td></tr>';
+    }).join('');
+    return '<div class="score-selects"><select id="scoreA">' + opts(a.id) + '</select><span>对比</span><select id="scoreB">' + opts(b.id) + '</select><button class="btn btn-primary btn-sm" type="button" data-act="score-compare">更新</button></div>' +
+      '<div class="score-kpis"><div class="score-kpi"><span>本次</span><b>' + ta.pct.toFixed(1) + '%</b><small>' + ta.got + '/' + ta.full + '</small></div><div class="score-kpi"><span>对比</span><b>' + tb.pct.toFixed(1) + '%</b><small>' + tb.got + '/' + tb.full + '</small></div><div class="score-kpi"><span>变化</span><b class="' + (ta.pct >= tb.pct ? 'up' : 'down') + '">' + (ta.pct >= tb.pct ? '+' : '') + (ta.pct - tb.pct).toFixed(1) + '</b><small>百分点</small></div></div>' +
+      '<div class="score-table-wrap"><table class="score-table"><thead><tr><th>科目</th><th>本次</th><th>对比</th><th>差值</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
+      '<p class="form-note" style="margin-top:8px">只统计本次或对比中录过的科目；缺考显示为 —。</p>';
+  }
+  function openScoreDashboard() {
+    var list = sortedExams();
+    if (!list.length) { toast('还没有成绩记录'); return; }
+    openModal({
+      title: '成绩看板对比', icon: 'chart',
+      sub: '按科目对比两次考试，看涨跌',
+      body: '<div id="scoreBoardBody">' + scoreBoardHTML(list[0].id, (list[1] || list[0]).id) + '</div>',
+      footer: '<button class="btn btn-ghost" type="button" data-close>关闭</button>'
+    });
+  }
+  function scoreCompare() {
+    var body = scoreBoardHTML(($('#scoreA') || {}).value, ($('#scoreB') || {}).value);
+    var box = $('#scoreBoardBody'); if (box) box.innerHTML = body;
+  }
+  function openScoreEntry() {
+    if (!requireParent('切换到家长端才能录入成绩')) return;
+    var fields = SCORE_SUBJECTS.map(function (s) { return '<div class="field"><label>' + s[1] + '（满分 ' + s[2] + '）</label><input class="score-input" data-sub="' + s[0] + '" type="number" min="0" max="' + s[2] + '" placeholder="—"></div>'; }).join('');
+    openModal({
+      title: '录入成绩', icon: 'chart', sub: '只填考了的科目，缺考留空',
+      body: '<div class="form-grid"><div class="field"><label for="scoreDate">日期</label><input id="scoreDate" type="date" value="' + dayKey(Date.now()) + '"></div><div class="field"><label for="scoreType">考试类型</label><select id="scoreType"><option>月考</option><option>期中</option><option>期末</option><option>小测试</option><option>模拟考</option></select></div></div><div class="form-grid" style="margin-top:8px">' + fields + '</div>',
+      footer: '<button class="btn btn-ghost" type="button" data-close>取消</button><button class="btn btn-primary" type="button" data-act="save-score">保存成绩</button>'
+    });
+  }
+  function saveScore() {
+    if (!requireParent('切换到家长端才能录入成绩')) return;
+    var scores = {}, got = 0;
+    $$('.score-input').forEach(function (i) { var v = num(i.value, -1); if (v >= 0) { scores[i.getAttribute('data-sub')] = v; got++; } });
+    if (!got) { toast('至少填一科成绩'); return; }
+    var date = ($('#scoreDate') || {}).value || dayKey(Date.now());
+    state.exams.push({ id: uid('sc'), date: date, sem: state.profile.grade || '', examType: (($('#scoreType') || {}).value || '考试'), scores: scores, status: 'approved', ts: Date.now(), updatedAt: Date.now() });
+    save(); closeModal(); render(); toast('成绩已保存');
+  }
   function renderExam() {
     var goals = state.examGoals;
     var done = goals.filter(function (g) { return g.done; });
@@ -2029,6 +2116,7 @@
       sub: '给自己定一个期末目标，达成后家长确认，星星就到账',
       side: '<span class="badge badge-lilac">' + (isParent ? '家长端 · 可确认' : '学生端 · 等家长确认') + '</span>'
     });
+    h += scoreCardHTML();
     h += '<div class="exam-summary">' +
       '<div class="exam-stat is-lilac"><span class="exam-stat-ico">' + icon('target') + '</span><b>' + goals.length + '</b><span>目标总数</span></div>' +
       '<div class="exam-stat is-sage"><span class="exam-stat-ico">' + icon('check') + '</span><b>' + done.length + '</b><span>已达成</span></div>' +
@@ -4085,6 +4173,10 @@
       case 'delete-reward': openDeleteReward(id); break;
       case 'do-delete-reward': doDeleteReward(id); break;
       case 'add-exam': openAddExam(); break;
+      case 'open-scores': openScoreDashboard(); break;
+      case 'add-score': openScoreEntry(); break;
+      case 'save-score': saveScore(); break;
+      case 'score-compare': scoreCompare(); break;
       case 'submit-exam': submitExam(); break;
       case 'edit-exam': openEditExam(id); break;
       case 'submit-edit-exam': submitEditExam(id); break;

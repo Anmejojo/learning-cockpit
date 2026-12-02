@@ -590,6 +590,28 @@ body[data-role="parent"] .task-row .tick{border-style:dashed;background:#fbf8fd}
 .hint-line .ico{width:13px;height:13px;color:var(--muted-2)}
 
 /* ---------- 5. 考试赚星星 ---------- */
+.score-card{
+  background:linear-gradient(120deg,#fff,#fffaf3);border:1px solid #f2e3d2;border-radius:var(--r-lg);
+  padding:13px 15px;margin-bottom:13px;box-shadow:var(--shadow-sm);
+}
+.score-card-top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.score-eyebrow{font-size:9px;letter-spacing:1px;color:var(--gold-deep);font-weight:850;text-transform:uppercase}
+.score-latest{font-size:11px;color:var(--muted);margin-top:3px;line-height:1.6}
+.score-latest b{color:var(--ink-2)}.score-latest strong{color:var(--ink);font-size:13px}
+.score-diff{font-size:9px;font-weight:850;margin-left:5px}.score-diff.up,.score-table .up{color:var(--sage-deep)}.score-diff.down,.score-table .down{color:var(--primary-deep)}
+.score-card-actions{display:flex;gap:6px;flex-wrap:wrap}
+.score-spark{display:flex;align-items:flex-end;gap:5px;height:36px;margin-top:8px}
+.score-spark span{flex:1;max-width:40px;border-radius:4px 4px 0 0;background:linear-gradient(180deg,#f3c66d,#e7a93c);opacity:.8}
+.score-selects{display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin-bottom:9px}
+.score-selects select{height:30px;border:1px solid var(--line);border-radius:7px;padding:0 6px;font:inherit;font-size:10px;max-width:145px}
+.score-kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:8px}
+.score-kpi{background:#fbf8fd;border:1px solid var(--line);border-radius:8px;padding:7px;text-align:center}
+.score-kpi span{display:block;font-size:8px;color:var(--muted)}.score-kpi b{display:block;font-size:17px}.score-kpi small{font-size:8px;color:var(--muted)}
+.score-table-wrap{max-height:38vh;overflow:auto;border:1px solid var(--line);border-radius:8px}
+.score-table{width:100%;border-collapse:collapse;font-size:10px}
+.score-table th,.score-table td{padding:6px;border-bottom:1px solid #f4eef7;text-align:right;white-space:nowrap}
+.score-table th:first-child,.score-table td:first-child{text-align:left}
+.score-table th{position:sticky;top:0;background:#fbf8fd;color:var(--muted);font-weight:750}
 .exam-summary{
   display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:16px;
 }
