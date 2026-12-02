@@ -159,6 +159,7 @@
       <span class="pill">${t.pendingApproval ? '待确认' : t.done ? '已完成' : '+' + t.stars + ' ★'}</span>
       ${t.pendingApproval && state.role === 'parent' ? `<button class="btn primary sm" data-act="approve" data-id="${esc(t.id)}">确认</button><button class="btn ghost sm" data-act="reject" data-id="${esc(t.id)}">退回</button>` : ''}
       ${t.type === 'timer' ? `<button class="btn ghost sm" data-act="timer" data-id="${esc(t.id)}">计时</button>` : ''}
+      ${['recite', 'dictation', 'words'].includes(t.type) ? `<button class="btn ghost sm" data-act="practice" data-id="${esc(t.id)}">练习</button>` : ''}
     </div>`;
   }
   function todayHTML() {
@@ -171,7 +172,7 @@
       <div class="done-head"><span>已完成 ${done.length}</span><button class="btn ghost sm" data-act="add">+ 再加一条</button></div>
       <div class="list">${done.length ? done.map(taskHTML).join('') : '<div class="empty">还没有完成记录</div>'}</div>`;
   }
-  const rt = { timer: null };
+  const rt = { timer: null, recorder: null, stream: null, chunks: [], audioUrl: '', recording: false };
   function masteryHTML() {
     const list = state.mastery || [], subjects = [...new Set(list.map(m => m.subject))];
     return `<div class="head"><div><h1>初二必掌握</h1><p>点一下标记掌握，可以朗读</p></div></div>` +
@@ -187,6 +188,52 @@
   function speak(text) {
     if (!('speechSynthesis' in window)) { toast('当前浏览器不支持朗读'); return; }
     try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = /[a-zA-Z]/.test(text) ? 'en-US' : 'zh-CN'; speechSynthesis.speak(u); toast('正在朗读'); } catch (e) { toast('朗读失败'); }
+  }
+  function practiceText(t) {
+    if (t.type === 'dictation' && Array.isArray(t.pairs) && t.pairs.length) return t.pairs.map(p => Array.isArray(p) ? p[0] : p).join('，');
+    return t.passage || t.title || '';
+  }
+  function openPractice(id) {
+    const t = findTask(id); if (!t) return;
+    const text = practiceText(t);
+    const m = $('#modal');
+    m.innerHTML = `<div class="modal" role="dialog" aria-modal="true"><div class="modal-head"><b>${esc(t.title)}</b><button data-close>×</button></div>
+      <div class="modal-body"><div class="practice-text">${esc(text)}</div>
+      <div class="practice-actions"><button class="btn ghost" data-act="practice-speak" data-text="${esc(text)}">🔊 朗读</button><button class="btn primary" data-act="record-toggle">开始录音</button></div>
+      <audio id="v2audio" controls hidden style="width:100%"></audio><p id="v2recState" class="form-note" style="margin:0">录音只在本机播放，不会上传。</p></div>
+      <div class="modal-foot"><button class="btn ghost" data-close>关闭</button></div></div>`;
+    m.classList.add('on'); m.setAttribute('aria-hidden', 'false');
+  }
+  function toggleRecord() {
+    if (rt.recording) { stopRecording(); return; }
+    if (!navigator.mediaDevices || !window.MediaRecorder) { toast('当前浏览器不支持录音，先朗读吧'); return; }
+    const btn = $('[data-act="record-toggle"]');
+    navigator.mediaDevices.getUserMedia({ audio: true }).then(stream => {
+      rt.stream = stream; rt.chunks = []; rt.audioUrl = '';
+      rt.recorder = new MediaRecorder(stream);
+      rt.recorder.ondataavailable = e => { if (e.data && e.data.size) rt.chunks.push(e.data); };
+      rt.recorder.onstop = () => {
+        if (rt.stream) rt.stream.getTracks().forEach(t => t.stop());
+        rt.stream = null; rt.recording = false;
+        if (rt.audioUrl) URL.revokeObjectURL(rt.audioUrl);
+        rt.audioUrl = rt.chunks.length ? URL.createObjectURL(new Blob(rt.chunks, { type: 'audio/webm' })) : '';
+        const a = $('#v2audio'); if (a && rt.audioUrl) { a.src = rt.audioUrl; a.hidden = false; }
+        const b = $('[data-act="record-toggle"]'); if (b) b.textContent = rt.audioUrl ? '重新录音' : '开始录音';
+        const s = $('#v2recState'); if (s) s.textContent = rt.audioUrl ? '录好了，点播放听一遍。' : '没有录到声音。';
+      };
+      rt.recorder.start(); rt.recording = true;
+      if (btn) btn.textContent = '停止录音';
+      const s = $('#v2recState'); if (s) s.textContent = '正在录音…';
+    }).catch(() => toast('没有麦克风权限，先朗读吧'));
+  }
+  function stopRecording() {
+    if (rt.recorder && rt.recording) { rt.recorder.stop(); rt.recording = false; }
+  }
+  function cleanupMedia() {
+    if (rt.recorder && rt.recording) { try { rt.recorder.stop(); } catch (e) { } }
+    rt.recording = false; rt.recorder = null;
+    if (rt.stream) { try { rt.stream.getTracks().forEach(t => t.stop()); } catch (e) { } rt.stream = null; }
+    if (rt.audioUrl) { try { URL.revokeObjectURL(rt.audioUrl); } catch (e) { } rt.audioUrl = ''; }
   }
   function timerText(sec) { sec = Math.max(0, Math.round(sec)); return pad(Math.floor(sec / 60)) + ':' + pad(sec % 60); }
   function openTimer(id) {
@@ -404,7 +451,7 @@
     if (!confirm('删除这条任务？')) return;
     state.tasks.splice(i, 1); save(); closeModal(); render(); toast('已删除');
   }
-  function closeModal() { if (rt.timer && rt.timer.handle) clearInterval(rt.timer.handle); rt.timer = null; const m = $('#modal'); m.classList.remove('on'); m.setAttribute('aria-hidden', 'true'); m.innerHTML = ''; }
+  function closeModal() { if (rt.timer && rt.timer.handle) clearInterval(rt.timer.handle); rt.timer = null; cleanupMedia(); const m = $('#modal'); m.classList.remove('on'); m.setAttribute('aria-hidden', 'true'); m.innerHTML = ''; }
 
   document.addEventListener('click', e => {
     const nav = e.target.closest('#nav button');
@@ -428,6 +475,9 @@
       else if (act === 'timer') openTimer(a.dataset.id);
       else if (act === 'timer-toggle') toggleTimer();
       else if (act === 'timer-reset') resetTimer();
+      else if (act === 'practice') openPractice(a.dataset.id);
+      else if (act === 'practice-speak') speak(a.dataset.text || '');
+      else if (act === 'record-toggle') toggleRecord();
       else if (act === 'save-pin') savePin();
       else if (act === 'verify-pin') verifyPin();
       else if (act === 'approve') approveTask(a.dataset.id);
