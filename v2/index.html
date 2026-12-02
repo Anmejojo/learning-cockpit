@@ -4,6 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#f6f2f8">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" href="../icon-192.png">
 <title>乐乐学习舱 v2</title>
 <link rel="stylesheet" href="app.css?v=0.1">
 </head>
@@ -20,11 +22,13 @@
       <button data-page="rewards"><span>🎁</span>我的要兑换</button>
     </nav>
     <button id="roleBtn" class="btn ghost sm" style="margin-top:auto">切换家长端</button>
+    <button id="moreBtn" class="btn ghost sm">更多</button>
     <div class="side-foot">旧版不动 · 数据只读复制</div>
   </aside>
   <main id="page"></main>
 </div>
 <div id="toast" role="status" aria-live="polite"></div>
+<button id="chatFab" class="chat-fab" type="button">💬 小搭</button>
 <div id="modal" aria-hidden="true"></div>
 <script src="app.js?v=0.1"></script>
 </body>

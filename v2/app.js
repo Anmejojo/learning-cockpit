@@ -320,6 +320,217 @@
     const x = (state.redemptions || []).find(r => r.id === id); if (!x || x.status !== 'pending') return;
     x.status = 'done'; x.fulfilledAt = Date.now(); save(); render(); toast('已标记领取');
   }
+  function download(name, type, text) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type }));
+    a.download = name; document.body.appendChild(a); a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 600);
+  }
+  function openMore() {
+    const m = $('#modal');
+    m.innerHTML = `<div class="modal" role="dialog" aria-modal="true"><div class="modal-head"><b>更多</b><button data-close>×</button></div>
+      <div class="modal-body tools"><button class="btn ghost" data-act="export-json">导出 JSON 备份</button>
+      <button class="btn ghost" data-act="import-json">导入 JSON（覆盖）</button>
+      <button class="btn ghost" data-act="open-csv">导出 CSV</button>
+      <button class="btn ghost" data-act="report">家长周报</button>
+      <button class="btn ghost" data-act="open-cloud">多端同步</button></div>
+      <div class="modal-foot"><button class="btn ghost" data-close>关闭</button></div></div>`;
+    m.classList.add('on'); m.setAttribute('aria-hidden', 'false');
+  }
+  function exportJSON() {
+    download('乐乐学习舱v2备份_' + today() + '.json', 'application/json', JSON.stringify(state, null, 2));
+    toast('已导出 JSON');
+  }
+  function importJSON() {
+    const input = document.createElement('input'); input.type = 'file'; input.accept = 'application/json,.json';
+    input.onchange = () => {
+      const f = input.files && input.files[0]; if (!f) return;
+      const r = new FileReader();
+      r.onload = () => {
+        try {
+          const obj = JSON.parse(r.result);
+          if (!obj || !Array.isArray(obj.tasks)) throw new Error('bad');
+          if (!confirm('导入会覆盖当前 v2 数据，继续？')) return;
+          state = normalize(obj); save(); closeModal(); render(); toast('已导入');
+        } catch (e) { toast('备份内容不完整'); }
+      };
+      r.readAsText(f);
+    };
+    input.click();
+  }
+  function openCSV() {
+    const m = $('#modal');
+    m.innerHTML = `<div class="modal" role="dialog" aria-modal="true"><div class="modal-head"><b>导出 CSV</b><button data-close>×</button></div><div class="modal-body tools"><button class="btn ghost" data-act="csv" data-kind="tasks">任务清单</button><button class="btn ghost" data-act="csv" data-kind="log">星星流水</button><button class="btn ghost" data-act="csv" data-kind="redemptions">兑换记录</button></div><div class="modal-foot"><button class="btn ghost" data-close>关闭</button></div></div>`;
+    m.classList.add('on'); m.setAttribute('aria-hidden', 'false');
+  }
+  function exportCSV(kind) {
+    const rows = [];
+    if (kind === 'tasks') {
+      rows.push(['日期', '科目', '任务', '类型', '星星', '状态']);
+      state.tasks.forEach(t => rows.push([t.date || '', t.subject || '', t.title || '', t.type || '', t.stars, t.done ? '已完成' : t.pendingApproval ? '待确认' : '未完成']));
+    } else if (kind === 'log') {
+      rows.push(['时间', '类型', '变动', '原因', 'ref']);
+      state.log.forEach(e => rows.push([new Date(num(e.ts)).toLocaleString('zh-CN'), e.kind || '', e.delta, e.reason || '', e.ref || '']));
+    } else {
+      rows.push(['时间', '奖励', '星星', '状态']);
+      state.redemptions.forEach(x => rows.push([new Date(num(x.ts)).toLocaleString('zh-CN'), x.name || '', x.cost, x.status === 'pending' ? '待领取' : '已领取']));
+    }
+    const csv = '\ufeff' + rows.map(r => r.map(v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"').join(',')).join('\r\n');
+    download('乐乐学习舱v2_' + kind + '_' + today() + '.csv', 'text/csv;charset=utf-8', csv);
+    toast('已导出 CSV');
+  }
+  function openReport() {
+    const start = Date.now() - 7 * 86400000;
+    const done = state.tasks.filter(t => t.done && num(t.doneAt) >= start);
+    let earned = 0, used = 0;
+    state.log.forEach(e => { if (num(e.ts) >= start) { if (e.delta > 0) earned += e.delta; else used -= e.delta; } });
+    const sub = {}; done.forEach(t => { sub[t.subject || '其他'] = (sub[t.subject || '其他'] || 0) + 1; });
+    const rows = Object.keys(sub).sort((a, b) => sub[b] - sub[a]).map(s => `<div class="report-row"><span>${esc(s)}</span><b>${sub[s]}</b></div>`).join('');
+    const m = $('#modal');
+    m.innerHTML = `<div class="modal" role="dialog" aria-modal="true"><div class="modal-head"><b>家长周报 · 最近 7 天</b><button data-close>×</button></div><div class="modal-body"><div class="stats"><div class="stat"><b>${done.length}</b><span>完成</span></div><div class="stat gold"><b>+${earned}</b><span>获得</span></div><div class="stat"><b>−${used}</b><span>使用</span></div></div><div class="done-head"><span>科目分布</span></div>${rows || '<div class="empty">这周还没有完成记录</div>'}</div><div class="modal-foot"><button class="btn ghost" data-close>关闭</button></div></div>`;
+    m.classList.add('on'); m.setAttribute('aria-hidden', 'false');
+  }
+  const AI_URL = 'https://jiajia-study-d6gjyod13d77728d6-1483465315.ap-shanghai.app.tcloudbase.com/ai';
+  function compress(file, max, q) {
+    return new Promise((resolve, reject) => {
+      const r = new FileReader();
+      r.onload = () => { const img = new Image(); img.onload = () => { const s = Math.min(1, max / Math.max(img.width, img.height)); const c = document.createElement('canvas'); c.width = Math.round(img.width * s); c.height = Math.round(img.height * s); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); resolve(c.toDataURL('image/jpeg', q)); }; img.onerror = reject; img.src = r.result; };
+      r.onerror = reject; r.readAsDataURL(file);
+    });
+  }
+  async function prepareImages(files) {
+    files = (files || []).filter(f => /^image\//.test(f.type || '')).slice(0, 3);
+    if (!files.length) throw new Error('no image');
+    if (files.length === 1) { const full = await compress(files[0], 900, 0.7); return { full, thumb: await compress(files[0], 300, 0.55), name: files[0].name || '作业照片' }; }
+    const urls = await Promise.all(files.map(f => compress(f, 800, 0.62)));
+    const imgs = await Promise.all(urls.map(u => new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = u; })));
+    const w = 800, hs = imgs.map(i => Math.round(i.height * w / i.width)), h = Math.min(4000, hs.reduce((a, b) => a + b, 0));
+    const c = document.createElement('canvas'); c.width = w; c.height = h; const ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, w, h);
+    let y = 0; imgs.forEach((im, i) => { if (y < h) { const hh = Math.min(hs[i], h - y); ctx.drawImage(im, 0, y, w, hh); y += hh; } });
+    return { full: c.toDataURL('image/jpeg', 0.68), thumb: c.toDataURL('image/jpeg', 0.5), name: files.length + ' 页作业' };
+  }
+  function chatPreviewHTML() {
+    return rt.chatImage ? `<div class="chat-img-card"><img src="${esc(rt.chatImage.thumb)}" alt="待发送"><span>${esc(rt.chatImage.name)}</span><button data-act="chat-crop" class="btn ghost sm">裁剪</button><button data-act="chat-rotate" class="btn ghost sm">旋转</button><button data-act="chat-remove" class="btn ghost sm">×</button></div>` : '';
+  }
+  function chatHTML() {
+    return `<div class="chat-shell"><div class="chat-msgs" id="v2msgs">${(state.chat || []).slice(-80).map(m => `<div class="chat-msg${m.role === 'u' ? ' me' : ''}">${esc(m.text || (m.img ? '（作业照片）' : ''))}${m.img ? `<img src="${esc(m.img)}" alt="作业">` : ''}</div>`).join('')}</div>
+      <div id="v2chatprev">${chatPreviewHTML()}</div>
+      <div class="chat-bar"><button class="btn ghost sm" data-act="chat-image">📷</button><input id="v2chatinput" placeholder="和小搭说点什么…" maxlength="500"><button class="btn primary sm" data-act="chat-send">发送</button></div></div>`;
+  }
+  function openChat() {
+    const m = $('#modal');
+    m.innerHTML = `<div class="modal" role="dialog" aria-modal="true"><div class="modal-head"><b>小搭</b><button data-close>×</button></div><div class="modal-body">${chatHTML()}</div><div class="modal-foot"><button class="btn ghost" data-close>关闭</button></div></div>`;
+    m.classList.add('on'); m.setAttribute('aria-hidden', 'false'); setTimeout(scrollChat, 60);
+  }
+  function scrollChat() { const b = $('#v2msgs'); if (b) b.scrollTop = b.scrollHeight; }
+  function refreshChat() {
+    const b = $('#v2msgs');
+    if (b) { b.innerHTML = (state.chat || []).slice(-80).map(m => `<div class="chat-msg${m.role === 'u' ? ' me' : ''}">${esc(m.text || '')}${m.img ? `<img src="${esc(m.img)}" alt="作业">` : ''}</div>`).join(''); scrollChat(); }
+    const p = $('#v2chatprev'); if (p) p.innerHTML = chatPreviewHTML();
+  }
+  function aiReply(text, image) {
+    const token = localStorage.getItem('lc_tok') || '';
+    if (!token) return Promise.resolve('我现在没有 AI 口令，读不了图片里的字。家长可以在旧版「更多 → AI 口令」设置。');
+    const prompt = '你是「小搭」，初二学生的同龄学习搭档。用微信口气，1-3 句话，只给思路和第一步，不给最终答案，不评判。' + (text ? '\n他说：' + text : '') + (image ? '\n他发了一张作业照片。' : '');
+    return fetch(AI_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token, prompt, image: image || '', kbq: '' }) }).then(r => r.json()).then(j => (j && j.ok && j.text) ? String(j.text).replace(/\s+/g, ' ').trim().slice(0, 800) : '在线分析暂时没成功，稍后再试。').catch(() => '网络不太好，稍后再试。');
+  }
+  function sendChat() {
+    const inp = $('#v2chatinput'), text = (inp?.value || '').trim(), img = rt.chatImage;
+    if (!text && !img) return;
+    state.chat.push({ id: uid('c'), ts: Date.now(), role: 'u', text: text || '（发了张作业照片）', img: img ? img.thumb : '' });
+    if (state.chat.length > 300) state.chat = state.chat.slice(-300);
+    rt.chatImage = null; if (inp) inp.value = '';
+    save(); refreshChat(); toast('小搭正在想…');
+    const pending = { id: uid('c'), ts: Date.now(), role: 'a', text: '…' };
+    state.chat.push(pending); save(); refreshChat();
+    aiReply(text, img ? img.full : '').then(reply => {
+      pending.text = reply; pending.pending = false; save(); refreshChat();
+    });
+  }
+  function pickChatImage() {
+    const input = document.createElement('input'); input.type = 'file'; input.accept = 'image/*'; input.multiple = true;
+    input.onchange = () => { const files = [...(input.files || [])]; if (!files.length) return; toast('正在压缩…'); prepareImages(files).then(img => { rt.chatImage = img; openChat(); }).catch(() => toast('图片处理失败')); };
+    input.click();
+  }
+  function rotateChat() {
+    if (!rt.chatImage) return;
+    const im = new Image(); im.onload = () => { const c = document.createElement('canvas'); c.width = im.height; c.height = im.width; const x = c.getContext('2d'); x.translate(c.width / 2, c.height / 2); x.rotate(Math.PI / 2); x.drawImage(im, -im.width / 2, -im.height / 2); rt.chatImage.full = c.toDataURL('image/jpeg', 0.72); const t = document.createElement('canvas'); t.width = 300; t.height = Math.round(300 * c.height / c.width); t.getContext('2d').drawImage(c, 0, 0, t.width, t.height); rt.chatImage.thumb = t.toDataURL('image/jpeg', 0.55); openChat(); };
+    im.src = rt.chatImage.full;
+  }
+  function cropChat() {
+    if (!rt.chatImage) return;
+    const im = new Image(); im.onload = () => { const c = document.createElement('canvas'); c.width = im.width; c.height = Math.round(im.height * 0.55); c.getContext('2d').drawImage(im, 0, 0); rt.chatImage.full = c.toDataURL('image/jpeg', 0.74); const t = document.createElement('canvas'); t.width = 300; t.height = Math.round(300 * c.height / c.width); t.getContext('2d').drawImage(c, 0, 0, t.width, t.height); rt.chatImage.thumb = t.toDataURL('image/jpeg', 0.55); openChat(); toast('已裁剪上半页'); };
+    im.src = rt.chatImage.full;
+  }
+  const CLOUD = 'https://jiajia-study-d6gjyod13d77728d6.api.tcloudbasegateway.com/v1/rdb/rest/study_data';
+  const CKEY = 'eyJhbGciOiJSUzI1NiIsImtpZCI6IjNhNjk3Y2I2LWRjMDMtNGFkMi04ZGQ2LTFkMWNjNjZhNGQ5MSJ9.eyJpc3MiOiJodHRwczovL2ppYWppYS1zdHVkeS1kNmdqeW9kMTNkNzc3MjhkNi5hcC1zaGFuZ2hhaS50Y2ItYXBpLnRlbmNlbnRjbG91ZGFwaS5jb20iLCJzdWIiOiJhbm9uIiwiYXVkIjoiamlhamlhLXN0dWR5LWQ2Z2p5b2QxM2Q3NzcyOGQ2IiwiZXhwIjo0MDkyNTI4NDk2LCJpYXQiOjE3ODg4NDUyOTYsIm5vbmNlIjoiODhqMEJEQV9Tci1qTVNMT1BhVWFBZyIsImF0X2hhc2giOiI4OGowQkRBX1NyLWpNU0xPUGFVYUFnIiwibmFtZSI6IkFub255bW91cyIsInNjb3BlIjoiYW5vbnltb3VzIiwicHJvamVjdF9pZCI6ImppYWppYS1zdHVkeS1kNmdqeW9kMTNkNzc3MjhkNiIsIm1ldGEiOnsicGxhdGZvcm0iOiJQdWJsaXNoYWJsZUtleSJ9LCJyb2xlIjoiYW5vbiIsImlzX2Fub255bW91cyI6dHJ1ZSwiYXBwX21ldGFkYXRhIjp7InByb3ZpZGVyIjoiYW5vbnltb3VzIiwicHJvdmlkZXJzIjpbImFub255bW91cyJdfSwidXNlcl9tZXRhZGF0YSI6eyJuYW1lIjoiQW5vbnltb3VzIn0sInVzZXJfdHlwZSI6IiIsImNsaWVudF90eXBlIjoiY2xpZW50X3VzZXIiLCJpc19zeXN0ZW1fYWRtaW4iOmZhbHNlfQ.Mp-ZotDDKuzD-fXrSi9TvnFQLh_HhZqfy3ZHON4TWnhbuG6y2atGQSk6fjYMJqNX3QYajY5ZaQ3gAcrLYUF_Sx3CFRj3Ugeask5lKlWFnlEkn7PpY9joBFcSP7-TXeNwssT4FoiuqlzoEetJw8pQFtTo8iB3vOYLBsWAw5O3uNPysNWRN9YKA3RXSvcqQOOMMWXjmVEJsuTLzK_w0VmuahW_RyXIvJk_mpnZ-PeAA21uWhGJws5spytiKEyG9OXen4_SeICfTUYBxLncReGrluLxRU9nyDnPTyq3aKemz0I5AbPJdngwsRtxk3W17Os6OxvUBwbWfGbeJOwFn74O8Q';
+  const ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let cloudBusy = false;
+  const cloudOn = () => !!(state.meta && state.meta.cloudEnabled && state.meta.syncCode);
+  const codeId = code => { let h = 2166136261; for (const c of code.replace(/[^A-Z0-9]/g, '')) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return String(100000000 + ((h >>> 0) % 900000000)); };
+  const normCode = raw => { let s = String(raw || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); if (s.startsWith('LC')) s = s.slice(2); return s.length === 12 && [...s].every(c => ALPHA.includes(c)) ? 'LC-' + s.slice(0, 4) + '-' + s.slice(4, 8) + '-' + s.slice(8) : ''; };
+  function newCode() { const a = new Uint32Array(12); crypto.getRandomValues(a); const s = [...a].map(x => ALPHA[x % ALPHA.length]).join(''); return 'LC-' + s.slice(0, 4) + '-' + s.slice(4, 8) + '-' + s.slice(8); }
+  function cloudHeaders(extra = {}) { return { Authorization: 'Bearer ' + CKEY, Accept: 'application/json', ...extra }; }
+  function cloudKey(code, id) {
+    const raw = new TextEncoder().encode(code.replace(/[^A-Z0-9]/g, '')), salt = new TextEncoder().encode('lc-sync-v1|' + id);
+    return crypto.subtle.importKey('raw', raw, 'PBKDF2', false, ['deriveKey']).then(b => crypto.subtle.deriveKey({ name: 'PBKDF2', salt, iterations: 120000, hash: 'SHA-256' }, b, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']));
+  }
+  const b64 = u => btoa(String.fromCharCode(...u));
+  const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+  async function encryptState(data, code, id) { const key = await cloudKey(code, id), iv = crypto.getRandomValues(new Uint8Array(12)); const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(JSON.stringify(data))); return { enc: 1, iv: b64(iv), ct: b64(new Uint8Array(ct)) }; }
+  async function decryptState(data, code, id) { if (!data || !data.enc) return data; const key = await cloudKey(code, id); return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(data.iv) }, key, unb64(data.ct)))); }
+  function deviceName() { const u = navigator.userAgent; return /iPhone/.test(u) ? 'iPhone' : /iPad/.test(u) ? 'iPad' : /Android/.test(u) ? 'Android' : /Mac/.test(u) ? 'Mac' : '本机'; }
+  function ensureV2Device() {
+    if (!state.meta.deviceId) state.meta.deviceId = uid('dev');
+    if (!Array.isArray(state.meta.devices)) state.meta.devices = [];
+    const d = state.meta.devices.find(x => x.id === state.meta.deviceId);
+    if (d) d.lastSeen = Date.now(); else state.meta.devices.push({ id: state.meta.deviceId, name: deviceName(), lastSeen: Date.now() });
+  }
+  async function cloudPull() {
+    if (!cloudOn() || cloudBusy) return false;
+    cloudBusy = true;
+    try {
+      const r = await fetch(CLOUD + '?id=eq.' + codeId(state.meta.syncCode) + '&select=id,data,updated_at', { headers: cloudHeaders(), cache: 'no-store' });
+      const arr = await r.json(); const row = arr && arr[0]; if (!row || !row.data) { toast('云端还没有数据，先上传一次'); return false; }
+      const remote = await decryptState(row.data, state.meta.syncCode, codeId(state.meta.syncCode));
+      if (remote && num(remote.meta && remote.meta.updatedAt) > num(state.meta.updatedAt)) { state = normalize(remote); ensureV2Device(); save(); render(); toast('已拉取云端数据'); } else toast('本机已是最新');
+      return true;
+    } catch (e) { toast('拉取失败，可能同步码不对'); return false; } finally { cloudBusy = false; }
+  }
+  async function cloudPush() {
+    if (!cloudOn() || cloudBusy) return false;
+    cloudBusy = true;
+    try {
+      ensureV2Device(); state.meta.updatedAt = Date.now(); save();
+      const id = codeId(state.meta.syncCode), body = await encryptState(state, state.meta.syncCode, id);
+      const r = await fetch(CLOUD + '?id=eq.' + id, { headers: cloudHeaders({ 'Content-Type': 'application/json', Prefer: 'return=minimal' }) });
+      const arr = r.ok ? await r.json() : [];
+      if (arr && arr[0]) {
+        await fetch(CLOUD + '?id=eq.' + id, { method: 'PATCH', headers: cloudHeaders({ 'Content-Type': 'application/json', Prefer: 'return=minimal' }), body: JSON.stringify({ data: body, updated_at: new Date().toISOString() }) });
+      } else {
+        await fetch(CLOUD, { method: 'POST', headers: cloudHeaders({ 'Content-Type': 'application/json', Prefer: 'return=minimal' }), body: JSON.stringify({ id: Number(id), data: body, updated_at: new Date().toISOString() }) });
+      }
+      toast('已上传到云端'); return true;
+    } catch (e) { toast('上传失败，稍后再试'); return false; } finally { cloudBusy = false; }
+  }
+  function openCloud() {
+    const on = cloudOn(), code = on ? state.meta.syncCode : '';
+    const devs = (state.meta.devices || []).map(d => `<div class="cloud-dev">${esc(d.name)}${d.id === state.meta.deviceId ? '（本机）' : ''}</div>`).join('');
+    const m = $('#modal');
+    m.innerHTML = `<div class="modal" role="dialog" aria-modal="true"><div class="modal-head"><b>多端同步</b><button data-close>×</button></div><div class="modal-body">
+      ${on ? `<div class="code-box">${esc(code)}<button class="btn ghost sm" data-act="cloud-copy">复制</button></div><div class="devs">${devs || '只有本机'}</div>` : `<label>已有家庭同步码</label><input id="v2code" placeholder="LC-XXXX-XXXX-XXXX"><p class="form-note">没有码就点「新建同步」。数据会加密上传。</p>`}
+      </div><div class="modal-foot">${on ? '<button class="btn ghost" data-act="cloud-reset">重置码</button><button class="btn ghost" data-act="cloud-off">关闭</button><button class="btn ghost" data-act="cloud-pull">拉取</button><button class="btn primary" data-act="cloud-push">上传</button>' : '<button class="btn ghost" data-close>取消</button><button class="btn ghost" data-act="cloud-join">加入</button><button class="btn primary" data-act="cloud-new">新建同步</button>'}</div></div>`;
+    m.classList.add('on'); m.setAttribute('aria-hidden', 'false');
+  }
+  function cloudNew() {
+    state.meta.syncCode = newCode(); state.meta.syncId = codeId(state.meta.syncCode); state.meta.syncEnc = true; state.meta.cloudEnabled = true; ensureV2Device(); save(); openCloud(); toast('已新建加密同步');
+  }
+  function cloudJoin() {
+    const code = normCode($('#v2code')?.value || ''); if (!code) { toast('同步码格式不对'); return; }
+    state.meta.syncCode = code; state.meta.syncId = codeId(code); state.meta.syncEnc = true; state.meta.cloudEnabled = true; ensureV2Device(); save(); openCloud(); cloudPull();
+  }
+  function cloudOff() { state.meta.cloudEnabled = false; save(); closeModal(); toast('已关闭同步'); }
+  function cloudReset() { state.meta.syncCode = newCode(); state.meta.syncId = codeId(state.meta.syncCode); state.meta.devices = []; ensureV2Device(); save(); openCloud(); toast('已重置，旧设备需重新加入'); }
   function placeholder(page, title, text) {
     return `<div class="head"><div><h1>${esc(title)}</h1><p>v2 预览 · 正在迁移</p></div></div><div class="placeholder"><h2>${esc(title)}</h2><p>${esc(text)}</p><p>旧版 <a href="../index.html">返回稳定版</a></p></div>`;
   }
@@ -480,6 +691,24 @@
       else if (act === 'record-toggle') toggleRecord();
       else if (act === 'save-pin') savePin();
       else if (act === 'verify-pin') verifyPin();
+      else if (act === 'export-json') exportJSON();
+      else if (act === 'import-json') importJSON();
+      else if (act === 'open-csv') openCSV();
+      else if (act === 'csv') exportCSV(a.dataset.kind);
+      else if (act === 'report') openReport();
+      else if (act === 'open-cloud') openCloud();
+      else if (act === 'cloud-new') cloudNew();
+      else if (act === 'cloud-join') cloudJoin();
+      else if (act === 'cloud-off') cloudOff();
+      else if (act === 'cloud-reset') cloudReset();
+      else if (act === 'cloud-pull') cloudPull();
+      else if (act === 'cloud-push') cloudPush();
+      else if (act === 'cloud-copy') { navigator.clipboard?.writeText(state.meta.syncCode); toast('同步码已复制'); }
+      else if (act === 'chat-image') pickChatImage();
+      else if (act === 'chat-send') sendChat();
+      else if (act === 'chat-crop') cropChat();
+      else if (act === 'chat-rotate') rotateChat();
+      else if (act === 'chat-remove') { rt.chatImage = null; refreshChat(); }
       else if (act === 'approve') approveTask(a.dataset.id);
       else if (act === 'reject') rejectTask(a.dataset.id);
       else if (act === 'cal-prev') { ui.calM--; if (ui.calM < 0) { ui.calM = 11; ui.calY--; } render(); }
@@ -493,8 +722,13 @@
     }
     if (e.target.closest('[data-close]')) closeModal();
   });
-  document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') closeModal();
+    if (e.key === 'Enter' && e.target.id === 'v2chatinput') { e.preventDefault(); sendChat(); }
+  });
   $('#roleBtn')?.addEventListener('click', openRole);
+  $('#moreBtn')?.addEventListener('click', openMore);
+  $('#chatFab')?.addEventListener('click', openChat);
   $('#modal').addEventListener('click', e => { if (e.target.id === 'modal') closeModal(); });
   document.addEventListener('change', e => {
     if (e.target.id === 'v2date' && /^\d{4}-\d{2}-\d{2}$/.test(e.target.value)) { ui.viewDate = e.target.value; render(); }
@@ -502,5 +736,6 @@
   });
   rollTasks();
   ensureRepeat();
+  if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) navigator.serviceWorker.register('sw.js').catch(() => { });
   render();
 })();
