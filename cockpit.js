@@ -1,4 +1,4 @@
-﻿/* =========================================================
+/* =========================================================
    乐乐学习舱 · 效率学习 App 风
    cockpit.js · v1.0  2026-11-25
    结构：1 常量  2 工具  3 图标  4 演示数据  5 存储/迁移
@@ -13,7 +13,7 @@
   var BACKUP_KEY = 'lc_backups_v1';
   var LEGACY_KEY = 'lc_v3';
   var VERSION = 1;
-  var APP_VERSION = 'eff40';
+  var APP_VERSION = 'eff41';
   var PAGES = ['today', 'exam', 'mastery', 'stars', 'rewards'];
   var PAGE_TITLES = { today: '今天要做', exam: '考试赚星星', mastery: '初二必掌握', stars: '我的星星', rewards: '我的要兑换' };
   var SUB_ORDER = ['语文', '数学', '英语', '物理', '化学', '生物', '历史', '道法', '地理', '阅读', '习惯', '运动', '体育'];
@@ -1228,6 +1228,7 @@
     s.chatMem = Array.isArray(s.chatMem) ? s.chatMem : [];
     s._del = s._del && typeof s._del === 'object' && !Array.isArray(s._del) ? s._del : {};
     s.settings = s.settings && typeof s.settings === 'object' ? s.settings : { starGoal: 200 };
+    s.settings.totalGoal = Math.max(1, Math.min(800, num(s.settings.totalGoal, 625)));
     s.meta = s.meta && typeof s.meta === 'object' ? s.meta : {};
     if (typeof s.meta.demo !== 'boolean') s.meta.demo = false;
     if (typeof s.meta.demoTasks !== 'boolean') s.meta.demoTasks = false;
@@ -2109,6 +2110,8 @@
     return '<div class="score-baseline"><div class="score-baseline-head">考高中基础成绩 <b>' + b.got + '/' + b.full + '</b>（' + b.pct.toFixed(1) + '%）</div>' +
       '<div class="score-table-wrap" style="max-height:24vh"><table class="score-table"><thead><tr><th>科目</th><th>基础</th><th>最近</th><th>变化</th></tr></thead><tbody>' + rows + '</tbody></table></div></div>';
   }
+  function totalGoal() { return num(state.settings && state.settings.totalGoal, 625); }
+  function score800(ex) { var t = scoreTotals(ex); return t.full ? t.pct / 100 * 800 : 0; }
   function scoreTotals(ex) {
     var got = 0, full = 0;
     SCORE_SUBJECTS.forEach(function (s) { var v = num(ex.scores && ex.scores[s[0]], 0); if (v) { got += v; full += s[2]; } });
@@ -2124,10 +2127,26 @@
       (latest ? '<div class="score-latest"><b>' + esc(latest.date || '') + '</b> ' + esc(latest.examType || '考试') + ' · 总分 <strong>' + t.got + '/' + t.full + '</strong>（' + t.pct.toFixed(1) + '%）' + (diff == null ? '' : '<span class="score-diff ' + (diff >= 0 ? 'up' : 'down') + '">' + (diff >= 0 ? '↑ ' : '↓ ') + Math.abs(diff).toFixed(1) + ' 分</span>') + '</div>'
         : '<div class="score-latest muted">还没有录入成绩。经典版的历史成绩会自动导入。</div>') +
       (baselineTotals().n ? '<div class="score-base-note">考高中基础：' + baselineTotals().got + '/' + baselineTotals().full + '（' + baselineTotals().pct.toFixed(1) + '%）</div>' : '') +
+      (latest ? (function () { var g = totalGoal(), v = score800(latest), gap = g - v; return '<div class="score-target">中考总分目标 <b>' + g + '/800</b> · ' + (gap > 0 ? '还差 <b>' + gap.toFixed(0) + '</b> 分' : '<b class="up">已达标</b>'); })() + '</div>' : '') +
       '</div><div class="score-card-actions"><button class="btn btn-soft btn-sm" type="button" data-act="open-scores">成绩看板对比</button>' +
+      '<button class="btn btn-ghost btn-sm" type="button" data-act="open-baseline">基础成绩</button>' +
       (state.role === 'parent' ? '<button class="btn btn-primary btn-sm" type="button" data-act="add-score">录入成绩</button>' : '') + '</div></div>' +
       (list.length > 1 ? '<div class="score-spark">' + list.slice(0, 6).reverse().map(function (e) { var x = scoreTotals(e); return '<span style="height:' + Math.max(8, Math.min(100, x.pct)) + '%" title="' + esc(e.date + ' ' + e.examType + ' ' + x.pct.toFixed(1) + '%') + '"></span>'; }).join('') + '</div>' : '') +
       '</section>';
+  }
+  function scoreTrendHTML() {
+    var list = sortedExams().slice(0, 6).reverse();
+    if (list.length < 2) return '';
+    var w = 420, h = 118, left = 26, right = 10, top = 12, bottom = 25;
+    var vals = list.map(function (e) { return score800(e); });
+    var min = Math.min(500, Math.min.apply(null, vals) - 20), max = Math.max(700, Math.max.apply(null, vals) + 20);
+    var x = function (i) { return left + i * (w - left - right) / Math.max(1, list.length - 1); };
+    var y = function (v) { return top + (1 - (v - min) / (max - min)) * (h - top - bottom); };
+    var line = vals.map(function (v, i) { return x(i) + ',' + y(v); }).join(' ');
+    var dots = vals.map(function (v, i) { return '<circle cx="' + x(i) + '" cy="' + y(v) + '" r="3" fill="#e9615a"/><text x="' + x(i) + '" y="' + (h - 8) + '" text-anchor="middle" font-size="8" fill="#8a7d93">' + esc(String(list[i].date || '').slice(5)) + '</text>'; }).join('');
+    var tg = y(totalGoal());
+    return '<div class="score-trend"><div class="score-trend-head">总分趋势 <small>折算 800 分 · 目标 ' + totalGoal() + '</small></div>' +
+      '<svg viewBox="0 0 ' + w + ' ' + h + '" role="img" aria-label="成绩趋势图"><line x1="' + left + '" y1="' + tg + '" x2="' + (w - right) + '" y2="' + tg + '" stroke="#d69a2d" stroke-dasharray="4 4" stroke-width="1"/><text x="' + (w - right) + '" y="' + (tg - 4) + '" text-anchor="end" font-size="8" fill="#8a5f18">目标 ' + totalGoal() + '</text><polyline points="' + line + '" fill="none" stroke="#e9615a" stroke-width="2" stroke-linejoin="round"/>' + dots + '</svg></div>';
   }
   function scoreBoardHTML(aId, bId) {
     var list = sortedExams();
@@ -2142,11 +2161,34 @@
       var d = av != null && bv != null ? av - bv : null;
       return '<tr><td>' + s[1] + '</td><td>' + (av == null ? '—' : av + '/' + s[2]) + '</td><td>' + (bv == null ? '—' : bv + '/' + s[2]) + '</td><td class="' + (d > 0 ? 'up' : d < 0 ? 'down' : '') + '">' + (d == null ? '—' : (d > 0 ? '+' : '') + d) + '</td></tr>';
     }).join('');
-    return '<div class="score-selects"><select id="scoreA">' + opts(a.id) + '</select><span>对比</span><select id="scoreB">' + opts(b.id) + '</select><button class="btn btn-primary btn-sm" type="button" data-act="score-compare">更新</button></div>' +
+    return scoreTrendHTML() +
+      '<div class="score-selects"><select id="scoreA">' + opts(a.id) + '</select><span>对比</span><select id="scoreB">' + opts(b.id) + '</select><button class="btn btn-primary btn-sm" type="button" data-act="score-compare">更新</button></div>' +
       '<div class="score-kpis"><div class="score-kpi"><span>本次</span><b>' + ta.pct.toFixed(1) + '%</b><small>' + ta.got + '/' + ta.full + '</small></div><div class="score-kpi"><span>对比</span><b>' + tb.pct.toFixed(1) + '%</b><small>' + tb.got + '/' + tb.full + '</small></div><div class="score-kpi"><span>变化</span><b class="' + (ta.pct >= tb.pct ? 'up' : 'down') + '">' + (ta.pct >= tb.pct ? '+' : '') + (ta.pct - tb.pct).toFixed(1) + '</b><small>百分点</small></div></div>' +
       '<div class="score-table-wrap"><table class="score-table"><thead><tr><th>科目</th><th>本次</th><th>对比</th><th>差值</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
       baselineHTML(a) +
       '<p class="form-note" style="margin-top:8px">只统计本次或对比中录过的科目；缺考显示为 —。</p>';
+  }
+  function openBaseline() {
+    var isParent = state.role === 'parent', b = baselineTotals();
+    var fields = SCORE_SUBJECTS.map(function (s) {
+      var v = state.baselines && state.baselines[s[0]] != null ? state.baselines[s[0]] : '';
+      return '<div class="field"><label>' + s[1] + '（满分 ' + s[2] + '）</label><input class="baseline-input" data-sub="' + s[0] + '" type="number" min="0" max="' + s[2] + '" value="' + esc(v) + '"' + (isParent ? '' : ' disabled') + '></div>';
+    }).join('');
+    openModal({
+      title: '考高中基础成绩', icon: 'chart', sub: b.n ? '已录入 ' + b.n + ' 科 · 合计 ' + b.got + '/' + b.full + '（' + b.pct.toFixed(1) + '%）' : '还没有基础成绩',
+      body: (state.meta.baselinesImported ? '<p class="form-note" style="margin:0 0 8px">这些分数来自旧版「成绩 → 起点成绩」，也可以在这里补填。</p>' : '<p class="form-note" style="margin:0 0 8px">没有读到旧版基础成绩。如果经典版里填过，先打开经典版「成绩」页确认；也可以直接在这里补填。</p>') +
+        '<div class="field" style="margin-bottom:8px"><label for="totalGoalInput">中考总分目标（满分 800）</label><input id="totalGoalInput" type="number" min="1" max="800" value="' + totalGoal() + '"' + (isParent ? '' : ' disabled') + '></div>' +
+        '<div class="form-grid">' + fields + '</div>',
+      footer: '<button class="btn btn-ghost" type="button" data-close>关闭</button>' + (isParent ? '<button class="btn btn-primary" type="button" data-act="save-baseline">保存基础成绩</button>' : '')
+    });
+  }
+  function saveBaseline() {
+    if (!requireParent('切换到家长端才能修改基础成绩')) return;
+    var b = {};
+    $$('.baseline-input').forEach(function (i) { var v = num(i.value, -1); if (v >= 0) b[i.getAttribute('data-sub')] = v; });
+    state.baselines = b; state.meta.baselinesImported = 1; state.meta.updatedAt = Date.now();
+    state.settings.totalGoal = Math.max(1, Math.min(800, num(($('#totalGoalInput') || {}).value, 625)));
+    save(); closeModal(); render(); toast('基础成绩已保存');
   }
   function openScoreDashboard() {
     var list = sortedExams();
@@ -2191,7 +2233,8 @@
       title: '考试赚星星',
       icon: 'target',
       sub: '给自己定一个期末目标，达成后家长确认，星星就到账',
-      side: '<span class="badge badge-lilac">' + (isParent ? '家长端 · 可确认' : '学生端 · 等家长确认') + '</span>'
+      side: '<span class="badge badge-lilac">' + (isParent ? '家长端 · 可确认' : '学生端 · 等家长确认') + '</span>' +
+        '<button class="btn btn-ghost btn-sm" type="button" data-act="open-baseline">基础成绩</button>'
     });
     h += scoreCardHTML();
     h += '<div class="exam-summary">' +
@@ -4253,6 +4296,8 @@
       case 'do-delete-reward': doDeleteReward(id); break;
       case 'add-exam': openAddExam(); break;
       case 'open-scores': openScoreDashboard(); break;
+      case 'open-baseline': openBaseline(); break;
+      case 'save-baseline': saveBaseline(); break;
       case 'add-score': openScoreEntry(); break;
       case 'save-score': saveScore(); break;
       case 'score-compare': scoreCompare(); break;

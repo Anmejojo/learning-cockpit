@@ -601,6 +601,13 @@ body[data-role="parent"] .task-row .tick{border-style:dashed;background:#fbf8fd}
 .score-diff{font-size:9px;font-weight:850;margin-left:5px}.score-diff.up,.score-table .up{color:var(--sage-deep)}.score-diff.down,.score-table .down{color:var(--primary-deep)}
 .score-card-actions{display:flex;gap:6px;flex-wrap:wrap}
 .score-base-note{font-size:9.5px;color:var(--lilac);margin-top:4px;font-weight:700}
+.score-target{font-size:9.5px;color:var(--muted);margin-top:3px}
+.score-target b{color:var(--gold-deep)}
+.score-target b.up{color:var(--sage-deep)}
+.score-trend{margin-bottom:9px;padding:7px 4px 0;border-radius:8px;background:#fffdf8;border:1px solid #f3e7d6}
+.score-trend-head{font-size:9.5px;color:var(--muted);padding:0 6px;display:flex;justify-content:space-between;gap:6px}
+.score-trend-head small{font-size:8px;color:var(--muted-2)}
+.score-trend svg{display:block;width:100%;height:auto}
 .score-baseline{margin-top:10px;padding-top:9px;border-top:1px dashed #f0e4d6}
 .score-baseline-head{font-size:10px;color:var(--muted);margin-bottom:5px}
 .score-baseline-head b{color:var(--gold-deep);font-size:12px}
