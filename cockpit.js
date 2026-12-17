@@ -10,10 +10,16 @@
 
   /* ---------- 1. 常量 ---------- */
   var STORE_KEY = 'lc_cockpit_v1';
+  var DEMO_STORE_KEY = 'lc_cockpit_demo_v1';
+  var RECOG_DRAFT_KEY = 'lc_recog_draft_v1';
+  var DEMO_RECOG_KEY = 'lc_recog_demo_v1';
+  var DEMO_MODE = false;
+  function activeStoreKey() { return DEMO_MODE ? DEMO_STORE_KEY : STORE_KEY; }
+  function activeRecogKey() { return DEMO_MODE ? DEMO_RECOG_KEY : RECOG_DRAFT_KEY; }
   var BACKUP_KEY = 'lc_backups_v1';
   var LEGACY_KEY = 'lc_v3';
   var VERSION = 1;
-  var APP_VERSION = 'eff41';
+  var APP_VERSION = 'eff42';
   var PAGES = ['today', 'exam', 'mastery', 'stars', 'rewards'];
   var PAGE_TITLES = { today: '今天要做', exam: '考试赚星星', mastery: '初二必掌握', stars: '我的星星', rewards: '我的要兑换' };
   var SUB_ORDER = ['语文', '数学', '英语', '物理', '化学', '生物', '历史', '道法', '地理', '阅读', '习惯', '运动', '体育'];
@@ -27,6 +33,8 @@
   var CLOUD_REST = 'https://jiajia-study-d6gjyod13d77728d6.api.tcloudbasegateway.com/v1/rdb/rest/study_data';
   var CLOUD_KEY = 'eyJhbGciOiJSUzI1NiIsImtpZCI6IjNhNjk3Y2I2LWRjMDMtNGFkMi04ZGQ2LTFkMWNjNjZhNGQ5MSJ9.eyJpc3MiOiJodHRwczovL2ppYWppYS1zdHVkeS1kNmdqeW9kMTNkNzc3MjhkNi5hcC1zaGFuZ2hhaS50Y2ItYXBpLnRlbmNlbnRjbG91ZGFwaS5jb20iLCJzdWIiOiJhbm9uIiwiYXVkIjoiamlhamlhLXN0dWR5LWQ2Z2p5b2QxM2Q3NzcyOGQ2IiwiZXhwIjo0MDkyNTI4NDk2LCJpYXQiOjE3ODg4NDUyOTYsIm5vbmNlIjoiODhqMEJEQV9Tci1qTVNMT1BhVWFBZyIsImF0X2hhc2giOiI4OGowQkRBX1NyLWpNU0xPUGFVYUFnIiwibmFtZSI6IkFub255bW91cyIsInNjb3BlIjoiYW5vbnltb3VzIiwicHJvamVjdF9pZCI6ImppYWppYS1zdHVkeS1kNmdqeW9kMTNkNzc3MjhkNiIsIm1ldGEiOnsicGxhdGZvcm0iOiJQdWJsaXNoYWJsZUtleSJ9LCJyb2xlIjoiYW5vbiIsImlzX2Fub255bW91cyI6dHJ1ZSwiYXBwX21ldGFkYXRhIjp7InByb3ZpZGVyIjoiYW5vbnltb3VzIiwicHJvdmlkZXJzIjpbImFub255bW91cyJdfSwidXNlcl9tZXRhZGF0YSI6eyJuYW1lIjoiQW5vbnltb3VzIn0sInVzZXJfdHlwZSI6IiIsImNsaWVudF90eXBlIjoiY2xpZW50X3VzZXIiLCJpc19zeXN0ZW1fYWRtaW4iOmZhbHNlfQ.Mp-ZotDDKuzD-fXrSi9TvnFQLh_HhZqfy3ZHON4TWnhbuG6y2atGQSk6fjYMJqNX3QYajY5ZaQ3gAcrLYUF_Sx3CFRj3Ugeask5lKlWFnlEkn7PpY9joBFcSP7-TXeNwssT4FoiuqlzoEetJw8pQFtTo8iB3vOYLBsWAw5O3uNPysNWRN9YKA3RXSvcqQOOMMWXjmVEJsuTLzK_w0VmuahW_RyXIvJk_mpnZ-PeAA21uWhGJws5spytiKEyG9OXen4_SeICfTUYBxLncReGrluLxRU9nyDnPTyq3aKemz0I5AbPJdngwsRtxk3W17Os6OxvUBwbWfGbeJOwFn74O8Q';
   var CLOUD_ID = 2;
+  var LEGACY_CLOUD_ID = 1;
+  var FAMILY_SYNC_CODE = 'LC-LELE-2345-6789';
   function cloudRowId() {
     var sid = state && state.meta ? String(state.meta.syncId || '') : '';
     return /^\d{6,12}$/.test(sid) ? sid : String(CLOUD_ID);
@@ -316,13 +324,13 @@
       chat: [],
       chatMem: [],
       _del: {},
-      meta: { demo: true, demoTasks: true, legacy: false, legacyTasks: 0, lastRoll: todayKeyNow, noticeDismissed: false, parentPin: '', parentPinAt: 0, catalogV: CATALOG_VERSION, goalsImported: 0, recordsImported: 0, chatImported: 0, requireApproval: false, reminderEnabled: false, reminderTime: '19:30', lastReminderDay: '', cloudEnabled: false, syncId: '', syncCode: '', syncEnc: false, deviceId: '', devices: [], updatedAt: Date.now() }
+      meta: { demo: true, demoTasks: true, legacy: false, legacyTasks: 0, lastRoll: todayKeyNow, noticeDismissed: false, parentPin: '', parentPinAt: 0, catalogV: CATALOG_VERSION, goalsImported: 0, recordsImported: 0, chatImported: 0, requireApproval: false, reminderEnabled: false, reminderTime: '19:30', lastReminderDay: '', cloudEnabled: false, syncOptOut: false, syncId: '', syncCode: '', syncEnc: false, familySyncV1: false, deviceId: '', devices: [], updatedAt: Date.now() }
     };
   }
 
   /* ---------- 5. 存储 / 迁移 ---------- */
   var state = null;
-  var ui = { page: 'today', tab: '全部', viewDate: dayKey(Date.now()), rewardCat: '全部', openTask: null, doneOpen: true, masteryOpen: { 语文: true, 英语: false, 数学: false, 物理: false }, calMonth: null, answers: {}, recog: null, recogBusy: false, recogCands: null, demoDismissed: false };
+  var ui = { page: 'today', tab: '全部', viewDate: dayKey(Date.now()), rewardCat: '全部', openTask: null, doneOpen: true, masteryOpen: { 语文: true, 英语: false, 数学: false, 物理: false }, calMonth: null, answers: {}, recog: null, recogBusy: false, recogCands: null, recogErr: '', demoDismissed: false };
   var rt = { timers: {}, recordings: {}, recording: null, judgeTask: null, judge: {}, speakSeq: 0, confirm: null, lastFocus: null, modalOpen: false, chatOffline: false, chatImage: null };
   var saveWarned = false;
   var pendingImport = null;
@@ -354,8 +362,21 @@
     (c.tasks || []).forEach(function (t) { if (t && t.judge) delete t.judge.thumb; });
     return c;
   }
+  function isPureDemo(s) {
+    if (!s || !s.meta) return true;
+    if (!s.meta.demo && !s.meta.demoTasks) return false;
+    if (s.meta.legacy || num(s.meta.legacyTasks) > 0) return false;
+    var ts = Array.isArray(s.tasks) ? s.tasks : [];
+    var allDemo = ts.length > 0 && ts.every(function (t) { return t && /^t\d+$/.test(String(t.id || '')); });
+    var noChat = !(s.chat && s.chat.length) && !(s.chatMem && s.chatMem.length);
+    var created = num(s.createdAt, 0);
+    var userTouched = ts.some(function (t) {
+      return t && ((t.done && num(t.doneAt) > created) || (t.pendingApproval && num(t.submittedAt) > created) || (num(t.updatedAt) > created));
+    }) || (s.log || []).some(function (e) { return e && num(e.ts) > created; });
+    return allDemo && noChat && !userTouched;
+  }
   function maybeAutoBackup() {
-    if (!state || !state.meta) return;
+    if (DEMO_MODE || !state || !state.meta) return;
     var day = dayKey(Date.now());
     if (state.meta.lastBackupDay === day) return;
     var arr = readBackups();
@@ -478,19 +499,15 @@
       toast('已恢复备份', 'success');
     } catch (e) { toast('备份损坏，恢复失败', 'warn'); }
   }
-  function pruneMediaThumbs() {
-    if (!state) return;
-    var judged = state.tasks.filter(function (t) { return t && t.judge && t.judge.thumb; }).sort(function (a, b) { return num(b.judge.ts) - num(a.judge.ts); });
-    judged.slice(20).forEach(function (t) { delete t.judge.thumb; t.judge.thumbPruned = true; });
-    var imgs = state.chat.filter(function (m) { return m && m.img; });
-    imgs.slice(0, Math.max(0, imgs.length - 20)).forEach(function (m) { delete m.img; });
-  }
   function save() {
     if (!state) return false;
-    pruneMediaThumbs();
     maybeAutoBackup();
+    if (state.meta && (state.meta.demo || state.meta.demoTasks) && !isPureDemo(state)) {
+      state.meta.demo = false;
+      state.meta.demoTasks = false;
+    }
     if (state.meta) state.meta.updatedAt = Date.now();
-    var ok = safeSet(STORE_KEY, JSON.stringify(state));
+    var ok = safeSet(activeStoreKey(), JSON.stringify(state));
     if (!ok && !saveWarned) {
       saveWarned = true;
       try { toast('本地存储失败，请尽快在「更多」里导出备份', 'warn'); } catch (e) { }
@@ -546,6 +563,7 @@
     if (!cloudOn()) return navigator.onLine ? '本地模式' : '离线 · 数据在本机';
     if (!navigator.onLine) return '离线 · 待联网同步';
     if (cloud.busy) return '同步中…';
+    if (isPureDemo(state) && state.meta.familySyncV1) return '等待家庭数据';
     if (cloud.err) return '同步失败：' + cloud.err;
     if (cloud.pending) return '待同步';
     if (cloud.last) return '已同步 ' + pad2(new Date(cloud.last).getHours()) + ':' + pad2(new Date(cloud.last).getMinutes());
@@ -563,6 +581,121 @@
     var h = { 'Authorization': 'Bearer ' + CLOUD_KEY, 'Accept': 'application/json' };
     if (extra) for (var k in extra) h[k] = extra[k];
     return h;
+  }
+  var legacyTokenPromise = null;
+  function ensureLegacyAiToken() {
+    var cur = chatToken();
+    if (cur) return Promise.resolve(cur);
+    if (legacyTokenPromise) return legacyTokenPromise;
+    legacyTokenPromise = fetch(CLOUD_REST + '?id=eq.' + LEGACY_CLOUD_ID + '&select=data', { headers: cloudHeaders(), cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (arr) {
+        var t = arr && arr[0] && arr[0].data && arr[0].data._auth && arr[0].data._auth.t;
+        if (!t) return '';
+        t = String(t);
+        try { safeSet('lc_tok', t); } catch (e) { }
+        return t;
+      }).catch(function () { return ''; });
+    legacyTokenPromise.then(function (t) { if (!t) legacyTokenPromise = null; });
+    return legacyTokenPromise;
+  }
+  function cloudFnPost(payload) {
+    var token = chatToken();
+    if (!token) return Promise.resolve(null);
+    var body = {};
+    for (var k in (payload || {})) body[k] = payload[k];
+    body.token = token;
+    return fetch(CHAT_AI_URL, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+    }).then(function (r) { return r.json(); }).catch(function () { return null; });
+  }
+  function compressDataUrl(src, maxDim, quality) {
+    return new Promise(function (resolve) {
+      var s0 = String(src || '');
+      if (s0.indexOf('data:image/') !== 0) return resolve(s0);
+      var img = new Image();
+      img.onload = function () {
+        try {
+          var scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+          var cv = document.createElement('canvas');
+          cv.width = Math.max(1, Math.round(img.width * scale));
+          cv.height = Math.max(1, Math.round(img.height * scale));
+          cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+          resolve(cv.toDataURL('image/jpeg', quality));
+        } catch (e) { resolve(s0); }
+      };
+      img.onerror = function () { resolve(s0); };
+      img.src = s0;
+    });
+  }
+  function shrinkDataUrl(src, budget) {
+    var s0 = String(src || '');
+    if (s0.indexOf('data:image/') !== 0 || s0.length <= budget) return Promise.resolve(s0);
+    return compressDataUrl(s0, 960, 0.66).then(function (a) {
+      if (a.length <= budget) return a;
+      return compressDataUrl(s0, 760, 0.52).then(function (b) {
+        if (b.length <= budget) return b;
+        return compressDataUrl(s0, 560, 0.42);
+      });
+    });
+  }
+  function uploadImageToCloud(dataUrl) {
+    if (DEMO_MODE) return Promise.resolve('');
+    var src = String(dataUrl || '');
+    if (!src) return Promise.resolve('');
+    if (/^https?:\/\//.test(src)) return Promise.resolve(src);
+    if (src.indexOf('data:image/') !== 0) return Promise.resolve('');
+    return ensureLegacyAiToken().then(function (tok) {
+      if (!tok) return '';
+      var blobP = fetch(src).then(function (r) { return r.blob(); });
+      return cloudFnPost({ type: 'sign', ext: 'jpg' }).then(function (s) {
+        if (!s || !s.ok || !s.url || !s.headers) return '';
+        return blobP.then(function (blob) {
+          return fetch(s.url, { method: 'PUT', headers: s.headers, body: blob }).then(function (r) {
+            return r.ok ? String(s.publicUrl || s.url) : '';
+          });
+        });
+      }).catch(function () { return ''; }).then(function (url) {
+        if (url) return url;
+        return shrinkDataUrl(src, 86000).then(function (small) {
+          return cloudFnPost({ type: 'upload', data: small }).then(function (j) {
+            return j && j.ok && j.url ? String(j.url) : '';
+          });
+        });
+      });
+    }).catch(function () { return ''; });
+  }
+  var localImgMigrating = false, localImgMisses = 0;
+  function migrateLocalImages() {
+    if (DEMO_MODE || localImgMigrating || !state) return;
+    var list = [];
+    (state.tasks || []).forEach(function (t) {
+      if (!t) return;
+      if (typeof t.photo === 'string' && t.photo.indexOf('data:image/') === 0) list.push({ obj: t, key: 'photo' });
+      if (t.judge) {
+        if (typeof t.judge.photo === 'string' && t.judge.photo.indexOf('data:image/') === 0) list.push({ obj: t.judge, key: 'photo' });
+        if (typeof t.judge.thumb === 'string' && t.judge.thumb.indexOf('data:image/') === 0) list.push({ obj: t.judge, key: 'thumb' });
+      }
+    });
+    (state.chat || []).forEach(function (m) {
+      if (m && typeof m.img === 'string' && m.img.indexOf('data:image/') === 0) list.push({ obj: m, key: 'img' });
+    });
+    if (!list.length) return;
+    list = list.slice(0, 12);
+    localImgMigrating = true;
+    var chain = Promise.resolve(), changed = false;
+    list.forEach(function (it) {
+      chain = chain.then(function () {
+        return uploadImageToCloud(it.obj[it.key]).then(function (url) {
+          if (url && /^https?:\/\//.test(url)) { it.obj[it.key] = url; changed = true; }
+        }).catch(function () { });
+      });
+    });
+    chain.then(function () {
+      localImgMigrating = false;
+      if (changed) { localImgMisses = 0; save(); render(); setTimeout(migrateLocalImages, 8000); }
+      else if (++localImgMisses <= 3) setTimeout(migrateLocalImages, 30000);
+    });
   }
   function bytesToB64(bytes) {
     var s = '';
@@ -643,6 +776,30 @@
     (a || []).forEach(function (x) { add(x, true); });
     return order.map(function (k) { return map[k].item; });
   }
+  function cloudMergeLogs(a, b, localNewer) {
+    var la = Array.isArray(a) ? a : [], rb = Array.isArray(b) ? b : [];
+    var legacyMap = {}, legacyKeys = [], normalA = [], normalB = [];
+    function add(item, side) {
+      if (!item) return;
+      if (item.kind === 'legacy') {
+        var sig = num(item.ts) + '|' + num(item.delta) + '|' + String(item.reason || '');
+        if (!legacyMap[sig]) { legacyMap[sig] = { l: [], r: [] }; legacyKeys.push(sig); }
+        legacyMap[sig][side].push(item);
+        return;
+      }
+      (side === 'l' ? normalA : normalB).push(item);
+    }
+    la.forEach(function (x) { add(x, 'l'); });
+    rb.forEach(function (x) { add(x, 'r'); });
+    var out = cloudMergeList(normalA, normalB, cloudKeyLog, cloudItemTs, localNewer);
+    legacyKeys.forEach(function (sig) {
+      var g = legacyMap[sig];
+      var pick = g.l.length > g.r.length ? g.l : (g.r.length > g.l.length ? g.r : (localNewer ? g.l : g.r));
+      for (var i = 0; i < pick.length; i++) out.push(pick[i]);
+    });
+    out.sort(function (x, y) { return num(y.ts) - num(x.ts); });
+    return out;
+  }
   function cloudMerge(local, remote, localNewer) {
     var l = local, r = remote;
     var out = JSON.parse(JSON.stringify(localNewer ? l : r));
@@ -652,7 +809,7 @@
     out.baselines = Object.assign({}, r.baselines || {}, l.baselines || {});
     out.rewards = cloudMergeList(l.rewards, r.rewards, function (x) { return 'id:' + x.id; }, cloudItemTs, localNewer);
     out.mastery = cloudMergeList(l.mastery, r.mastery, function (x) { return 'id:' + x.id; }, cloudItemTs, localNewer);
-    out.log = cloudMergeList(l.log, r.log, cloudKeyLog, cloudItemTs, localNewer);
+    out.log = cloudMergeLogs(l.log, r.log, localNewer);
     out.redemptions = cloudMergeList(l.redemptions, r.redemptions, function (x) { return 'id:' + x.id; }, cloudItemTs, localNewer);
     out.chat = cloudMergeList(l.chat, r.chat, cloudKeyChat, cloudItemTs, localNewer);
     out.chatMem = cloudMergeList(l.chatMem, r.chatMem, function (x) { return 'cm:' + x.text; }, cloudItemTs, localNewer);
@@ -688,6 +845,7 @@
     if (lp || rp) out.meta.parentPin = lp >= rp ? l.meta.parentPin : r.meta.parentPin;
     out.meta.parentPinAt = Math.max(lp, rp);
     out.meta.cloudEnabled = !!l.meta.cloudEnabled;
+    out.meta.syncOptOut = !!l.meta.syncOptOut;
     out.meta.demo = !!(l.meta.demo && r.meta.demo);
     out.meta.demoTasks = !!(l.meta.demoTasks && r.meta.demoTasks);
     out.meta.legacy = !!(l.meta.legacy || r.meta.legacy);
@@ -696,6 +854,7 @@
     out.meta.goalsImported = Math.max(num(l.meta.goalsImported), num(r.meta.goalsImported));
     out.meta.recordsImported = Math.max(num(l.meta.recordsImported), num(r.meta.recordsImported));
     out.meta.chatImported = Math.max(num(l.meta.chatImported), num(r.meta.chatImported));
+    out.meta.familySyncV1 = !!(l.meta.familySyncV1 || r.meta.familySyncV1);
     out.meta.updatedAt = Math.max(num(l.meta.updatedAt), num(r.meta.updatedAt));
     out.profile = (localNewer ? l : r).profile || l.profile;
     out.settings = (localNewer ? l : r).settings || l.settings;
@@ -705,14 +864,31 @@
   }
   function cloudApply(merged) {
     cloud.applying = true;
+    var prev = (state && state.meta) || {};
+    var prevId = prev.syncId || '', prevCode = prev.syncCode || '', prevFamily = !!prev.familySyncV1, prevOptOut = !!prev.syncOptOut;
     state = normalizeState(merged);
     state.meta.cloudEnabled = true;
-    safeSet(STORE_KEY, JSON.stringify(state));
+    if (!state.meta.syncId && prevId) state.meta.syncId = prevId;
+    if (!state.meta.syncCode && prevCode) state.meta.syncCode = prevCode;
+    if (prevFamily) state.meta.familySyncV1 = true;
+    state.meta.syncOptOut = prevOptOut;
+    safeSet(activeStoreKey(), JSON.stringify(state));
     cloud.applying = false;
     render();
     cloudRenderBadge();
   }
+  async function fetchLegacyCloudState() {
+    try {
+      var r = await fetch(CLOUD_REST + '?id=eq.' + LEGACY_CLOUD_ID + '&select=id,data,updated_at', { headers: cloudHeaders(), cache: 'no-store' });
+      if (!r.ok) return null;
+      var arr = await r.json();
+      var data = Array.isArray(arr) && arr[0] && arr[0].data;
+      if (!data) return null;
+      return stateFromLegacy(parseLegacyData(data));
+    } catch (e) { return null; }
+  }
   async function cloudPull(manual) {
+    if (DEMO_MODE) return false;
     if (!cloudOn()) { if (manual) toast('先开启多端同步', 'warn'); return false; }
     if (cloud.busy) return false;
     cloud.busy = true; cloud.pending = false; cloudRenderBadge();
@@ -723,16 +899,17 @@
       var rid = cloudRowId();
       var remote = null;
       if (row && row.data) remote = normalizeState(await decryptCloudData(row.data, code, rid));
+      if (!remote && !row) remote = await fetchLegacyCloudState();
       if (!remote) { if (manual) toast('云端还没有数据，本机会先上传一份', 'info'); return false; }
       var local = state;
-      if (local.meta.demo && !remote.meta.demo) {
+      if (isPureDemo(local) && !isPureDemo(remote)) {
         if (num(state.meta.updatedAt) !== localAtStart) { cloudSchedule(); return false; }
         cloudApply(remote);
         cloud.last = Date.now(); cloud.err = ''; cloud.pending = false;
         toast('已载入云端的真实数据', 'success');
         return true;
       }
-      if (remote.meta.demo && !local.meta.demo) {
+      if (isPureDemo(remote) && !isPureDemo(local)) {
         if (manual) toast('云端是演示数据，已保留本机真实数据', 'info');
         cloudSchedule();
         return false;
@@ -754,10 +931,13 @@
     } finally {
       cloud.busy = false;
       cloudRenderBadge();
+      if (cloud.pending && !cloud.timer && !cloud.err) cloudSchedule();
     }
   }
   async function cloudPush(manual) {
+    if (DEMO_MODE) return false;
     if (!cloudOn()) { if (manual) toast('先开启多端同步', 'warn'); return false; }
+    if (isPureDemo(state)) { cloud.pending = false; if (manual) toast('现在是示例数据，等家庭真实数据同步下来', 'info'); cloudRenderBadge(); return false; }
     if (cloud.busy) { cloud.pending = true; return false; }
     cloud.busy = true; cloud.pending = false; cloudRenderBadge();
     var ok = false, merged = null;
@@ -769,13 +949,16 @@
         var row = await cloudFetchRow();
         var remote = null;
         if (row && row.data) remote = normalizeState(await decryptCloudData(row.data, code, rid));
-        var local = state;
+        if (!remote && !row) remote = await fetchLegacyCloudState();
+        var local = JSON.parse(JSON.stringify(state));
         var localNewer = num(local.meta.updatedAt) >= num(remote && remote.meta.updatedAt);
         var m;
         if (!remote) m = local;
-        else if (local.meta.demo && !remote.meta.demo) m = remote;
-        else if (remote.meta.demo && !local.meta.demo) m = local;
+        else if (isPureDemo(local) && !isPureDemo(remote)) m = remote;
+        else if (isPureDemo(remote) && !isPureDemo(local)) m = local;
         else m = cloudMerge(local, remote, localNewer);
+        m.meta.demo = false;
+        m.meta.demoTasks = false;
         m.meta.cloudEnabled = true;
         m.meta.updatedAt = Date.now();
         merged = m;
@@ -838,7 +1021,8 @@
     return cloudPull(manual).then(function () { return cloudPush(manual); });
   }
   function cloudSchedule() {
-    if (!cloudOn() || cloud.applying) return;
+    if (DEMO_MODE || !cloudOn() || cloud.applying) return;
+    if (isPureDemo(state)) return;
     cloud.pending = true;
     cloudRenderBadge();
     if (cloud.timer) clearTimeout(cloud.timer);
@@ -938,23 +1122,20 @@
   }
   function enableCloud() {
     if (!requireParent('切换到家长端才能开启多端同步')) return;
-    var migrated = false;
     if (!state.meta.syncId && !state.meta.syncCode) {
       state.meta.syncCode = newSyncCode();
       state.meta.syncId = syncCodeToId(state.meta.syncCode);
       state.meta.syncEnc = true;
-      migrated = true;
     }
     state.meta.cloudEnabled = true;
+    state.meta.syncOptOut = false;
     state.meta.updatedAt = Date.now();
     save();
     cloud.enabled = true;
     closeModal();
     cloudRenderBadge();
     toast('已开启加密同步，正在和云端合并…', 'info');
-    var run = function () { cloudSyncNow(true); };
-    if (migrated) migrateLegacyCloudRow(state.meta.syncId).then(run, run);
-    else run();
+    cloudSyncNow(true);
   }
   function joinCloud() {
     if (!requireParent('切换到家长端才能加入多端同步')) return;
@@ -973,6 +1154,7 @@
       return;
     }
     state.meta.cloudEnabled = true;
+    state.meta.syncOptOut = false;
     state.meta.updatedAt = Date.now();
     save();
     closeModal();
@@ -1022,6 +1204,7 @@
   function disableCloud() {
     if (!requireParent('切换到家长端才能关闭多端同步')) return;
     state.meta.cloudEnabled = false;
+    state.meta.syncOptOut = true;
     state.meta.updatedAt = Date.now();
     save();
     cloud.enabled = false;
@@ -1031,34 +1214,47 @@
     cloudRenderBadge();
     toast('已关闭多端同步，数据只留在本机', 'info');
   }
+  function ensureFamilySync() {
+    if (DEMO_MODE || !state || !state.meta || state.meta.familySyncV1) return false;
+    state.meta.familySyncV1 = true;
+    /* 未主动关闭同步的设备，统一接入固定家庭云端；旧云端行原样保留，不删除、不覆盖。 */
+    if (state.meta.syncOptOut) return true;
+    state.meta.syncCode = FAMILY_SYNC_CODE;
+    state.meta.syncId = syncCodeToId(FAMILY_SYNC_CODE);
+    state.meta.syncEnc = true;
+    state.meta.cloudEnabled = true;
+    state.meta.updatedAt = Date.now();
+    return true;
+  }
   function cloudInit() {
+    if (DEMO_MODE) { cloud.enabled = false; cloudRenderBadge(); return; }
     cloud.enabled = cloudOn();
     if (cloud.enabled && !state.meta.syncId) {
-      if (state.meta.syncCode) {
-        state.meta.syncId = syncCodeToId(state.meta.syncCode);
-        state.meta.syncEnc = true;
-      } else {
-        state.meta.syncCode = newSyncCode();
-        state.meta.syncId = syncCodeToId(state.meta.syncCode);
-        state.meta.syncEnc = true;
-      }
+      if (!state.meta.syncCode) state.meta.syncCode = FAMILY_SYNC_CODE;
+      state.meta.syncId = syncCodeToId(state.meta.syncCode);
+      state.meta.syncEnc = true;
       save();
     }
     cloudRenderBadge();
     if (cloud.enabled) {
       setTimeout(function () {
-        cloudPull(false).then(function (ok) { if (!ok) cloudPush(false); });
+        cloudPull(false).then(function (ok) { if (!ok && !isPureDemo(state)) cloudPush(false); });
       }, 900);
     }
     document.addEventListener('visibilitychange', function () {
-      if (!document.hidden && cloudOn() && Date.now() - cloud.last > 60000) cloudPull(false);
-    });  }
+      if (!document.hidden && cloudOn() && Date.now() - cloud.last > 15000) cloudPull(false);
+    });
+    setInterval(function () {
+      if (!document.hidden && cloudOn() && !cloud.busy && Date.now() - cloud.last > 18000) cloudPull(false);
+    }, 18000);
+  }
 
   function importLegacy() {
     var raw = safeGet(LEGACY_KEY);
     if (!raw) return null;
-    var o;
-    try { o = JSON.parse(raw); } catch (e) { return null; }
+    try { return parseLegacyData(JSON.parse(raw)); } catch (e) { return null; }
+  }
+  function parseLegacyData(o) {
     if (!o || typeof o !== 'object') return null;
     var log = [], i, p, pts, ts, type;
     if (Array.isArray(o.points)) {
@@ -1202,6 +1398,46 @@
       chatMem: legacyMem
     };
   }
+  function stateFromLegacy(legacy) {
+    if (!legacy) return null;
+    var s = seedState();
+    s.log = (legacy.log || []).slice();
+    s.redemptions = [];
+    s.profile.nick = legacy.nick || s.profile.nick;
+    if (legacy.grade) s.profile.grade = legacy.grade;
+    if (legacy.tasks && legacy.tasks.length) {
+      s.tasks = legacy.tasks.slice();
+      s.meta.demoTasks = false;
+      s.meta.legacyTasks = s.tasks.length;
+    } else {
+      s.tasks = [];
+      s.meta.demoTasks = false;
+    }
+    s.examGoals = (legacy.goals || []).slice();
+    s.exams = (legacy.exams || []).slice();
+    s.baselines = Object.assign({}, legacy.baselines || {});
+    s.chat = (legacy.chat || []).slice();
+    s.chatMem = (legacy.chatMem || []).slice();
+    s.meta.goalsImported = 1;
+    s.meta.recordsImported = 1;
+    s.meta.chatImported = 1;
+    s.meta.examsImported = 1;
+    s.meta.baselinesImported = 1;
+    s.meta.demo = false;
+    s.meta.legacy = true;
+    s.meta.cloudEnabled = true;
+    s.meta.syncOptOut = false;
+    s.meta.syncCode = FAMILY_SYNC_CODE;
+    s.meta.syncId = syncCodeToId(FAMILY_SYNC_CODE);
+    s.meta.syncEnc = true;
+    s.meta.familySyncV1 = true;
+    s.meta.updatedAt = 0;
+    var totals = logTotals(s.log);
+    if (totals.balance < 0) s.log.unshift({ id: uid('lg'), ts: 1, delta: -totals.balance, reason: '旧版星星余额校正', kind: 'bonus' });
+    s.tasks.forEach(function (t) { if (t && !num(t.updatedAt)) t.updatedAt = num(t.doneAt) || num(t.createdAt) || 1; });
+    return normalizeState(s);
+  }
+
   function normalizeState(s) {
     var base = seedState();
     if (!s || typeof s !== 'object') s = {};
@@ -1245,6 +1481,8 @@
     if (typeof s.meta.reminderTime !== 'string' || !/^\d{2}:\d{2}$/.test(s.meta.reminderTime)) s.meta.reminderTime = '19:30';
     if (typeof s.meta.lastReminderDay !== 'string') s.meta.lastReminderDay = '';
     if (typeof s.meta.cloudEnabled !== 'boolean') s.meta.cloudEnabled = false;
+    if (typeof s.meta.syncOptOut !== 'boolean') s.meta.syncOptOut = false;
+    if (typeof s.meta.familySyncV1 !== 'boolean') s.meta.familySyncV1 = false;
     if (typeof s.meta.syncId !== 'string' || !/^\d{6,12}$/.test(s.meta.syncId)) s.meta.syncId = '';
     if (typeof s.meta.syncCode !== 'string') s.meta.syncCode = '';
     if (typeof s.meta.syncEnc !== 'boolean') s.meta.syncEnc = false;
@@ -1278,6 +1516,7 @@
       } else delete t.awardedStars;
       if (!t.done) delete t.doneAt;
       if (t.carriedFrom && !/^\d{4}-\d{2}-\d{2}$/.test(t.carriedFrom)) delete t.carriedFrom;
+      if (t.photo && !/^https?:\/\//.test(t.photo) && !/^data:image\//.test(t.photo)) delete t.photo;
     }
     for (i = 0; i < s.examGoals.length; i++) {
       t = s.examGoals[i]; if (!t || typeof t !== 'object') continue;
@@ -1315,21 +1554,13 @@
     s.chat = s.chat.filter(function (m) { return m && typeof m === 'object' && (m.text || m.pending); }).map(function (m) {
       var txt = String(m.text || '');
       if (m.pending) { txt = txt || '（刚才那条没回完，你再说一次？）'; }
-      var img = (typeof m.img === 'string' && (/^https?:\/\//.test(m.img) || (/^data:image\//.test(m.img) && m.img.length <= 60000))) ? m.img : '';
+      var img = (typeof m.img === 'string' && (/^https?:\/\//.test(m.img) || /^data:image\//.test(m.img))) ? m.img : '';
       return {
         id: m.id || uid('c'), ts: Number(m.ts) || Date.now(),
         role: m.role === 'u' ? 'u' : 'a', text: txt.slice(0, 1200), img: img
       };
     }).slice(-300);
-    /* 聊天图片最多保留最近 20 张，避免 localStorage 被缩略图撑爆 */
-    (function () {
-      var imgKept = 0;
-      for (var ci = s.chat.length - 1; ci >= 0; ci--) {
-        if (!s.chat[ci].img) continue;
-        if (imgKept >= 20) s.chat[ci].img = '';
-        else imgKept++;
-      }
-    })();
+    /* 照片不自动清理：上传成功后改为云端链接，失败时保留本机副本。 */
     s.chatMem = s.chatMem.filter(function (m) { return m && (typeof m === 'string' || m.text); }).map(function (m) {
       var tex = typeof m === 'string' ? m : m.text;
       return { id: (m && m.id) || uid('cm'), text: String(tex).slice(0, 120), tags: (m && m.tags) || [], at: Number(m && m.at) || Date.now() };
@@ -1476,7 +1707,7 @@
     return changed;
   }
   function loadState() {
-    var raw = safeGet(STORE_KEY);
+    var raw = safeGet(activeStoreKey());
     if (raw) {
       try {
         var saved = JSON.parse(raw);
@@ -1884,9 +2115,9 @@
       '<span class="recog-status">已识别添加 <b>' + tasks.filter(function (t) { return t.isNew; }).length + '</b> 条</span>' +
       '<button class="btn btn-primary" type="button" data-act="pick-photo">' + icon('camera') + '拍照 / 选择图片</button>' +
       '</div>';
-    if (ui.recogCands) {
+    if (ui.recogCands && ui.recogCands.length) {
       h += '<div class="recog-result">' +
-        '<div class="recog-result-head"><strong>' + icon('sparkles') + 'AI 识别到 ' + ui.recogCands.length + ' 条任务</strong><span class="tiny">确认后加入今天的清单</span></div>' +
+        '<div class="recog-result-head"><strong>' + icon('sparkles') + '小搭识别到 ' + ui.recogCands.length + ' 条任务</strong><span class="tiny">确认后加入今天的清单</span></div>' +
         '<div class="recog-result-body">' +
         (ui.recog && ui.recog.dataUrl ? '<img class="recog-shot" src="' + ui.recog.dataUrl + '" alt="上传的作业照片">' : '') +
         '<div class="recog-cands">';
@@ -1896,6 +2127,14 @@
       h += '</div></div>' +
         '<div class="btn-row"><button class="btn btn-ghost btn-sm" type="button" data-act="cancel-recog">取消</button>' +
         '<button class="btn btn-primary btn-sm" type="button" data-act="confirm-recog">确认添加</button></div></div>';
+    } else if (ui.recogCands) {
+      h += '<div class="recog-result">' +
+        '<div class="recog-result-head"><strong>' + icon('info') + ' 没识别出具体任务</strong></div>' +
+        '<div class="recog-result-body">' +
+        (ui.recog && ui.recog.dataUrl ? '<img class="recog-shot" src="' + ui.recog.dataUrl + '" alt="上传的作业照片">' : '') +
+        '<div class="recog-empty"><p>' + esc(recogErrText(ui.recogErr)) + '</p>' +
+        '<p class="tiny">' + (ui.recog && ui.recog.url ? '这张照片已保存到云端。' : '照片会先保存在这台设备，确认前别刷新。') + '</p></div></div>' +
+        '<div class="btn-row"><button class="btn btn-ghost btn-sm" type="button" data-act="cancel-recog">取消</button></div></div>';
     }
     h += '</section>';
 
@@ -1969,6 +2208,7 @@
       '<div class="task-meta"><span class="tag">' + typeTag(t.type) + '</span>' +
       (t.minutes ? '<span class="meta-dot"></span><span>' + t.minutes + ' 分钟</span>' : '') +
       (t.judge ? '<span class="meta-dot"></span><span>已判题</span>' : '') +
+      (t.photo ? '<span class="meta-dot"></span><span>有照片</span>' : '') +
       (t.carriedFrom ? '<span class="meta-dot"></span><span>从 ' + shortDayLabel(t.carriedFrom) + ' 结转</span>' : '') +
       (t.repeat ? '<span class="meta-dot"></span><span>' + repeatLabel(t.repeat) + '</span>' : '') +
       (t.repeatOf ? '<span class="meta-dot"></span><span>重复任务</span>' : '') +
@@ -1988,6 +2228,7 @@
 
   function taskToolsHTML(t) {
     var h = '<div class="task-tools" data-tools="' + esc(t.id) + '">';
+    if (t.photo) h += '<div class="homework-result"><img class="homework-shot" src="' + esc(t.photo) + '" alt="任务照片"><div class="homework-copy"><span>这张照片已随任务保存，家长端会同步看到。</span></div></div>';
     if (t.type === 'timer') {
       var limit = Math.max(30, num(t.seconds, 300));
       var timer = rt.timers[t.id];
@@ -3021,7 +3262,8 @@
     if (!text && !image) return;
     if (state.chat.some(function (m) { return m.pending; })) return;
     var shown = text || '（发了张作业照片）';
-    state.chat.push({ id: uid('c'), ts: Date.now(), role: 'u', text: shown.slice(0, 500), img: image ? image.thumb : '' });
+    var userMsg = { id: uid('c'), ts: Date.now(), role: 'u', text: shown.slice(0, 500), img: image ? image.thumb : '' };
+    state.chat.push(userMsg);
     if (state.chat.length > 300) state.chat = state.chat.slice(-300);
     var pending = { id: uid('c'), ts: Date.now(), role: 'a', text: '', pending: true };
     state.chat.push(pending);
@@ -3030,6 +3272,16 @@
     refreshChatPreview();
     save();
     refreshChat();
+    if (image) {
+      uploadImageToCloud(image.full).then(function (url) {
+        if (!url) return;
+        var cm = state.chat.filter(function (m) { return m.id === userMsg.id; })[0];
+        if (!cm) return;
+        cm.img = url;
+        save();
+        refreshChat();
+      }).catch(function () { });
+    }
     aiChat(text, image ? image.full : '').then(function (reply) {
       if (!reply) {
         rt.chatOffline = !!chatToken();
@@ -4022,59 +4274,193 @@
     var input = $('#effPhotoInput');
     if (input) { input.value = ''; input.click(); }
   }
+  function recogErrText(err) {
+    if (err === 'no_token') return '现在没有 AI 口令，照片已经保留；家长可在「更多 → AI 口令」设置后再试。';
+    if (err === 'empty') return '图片里没有看清具体的作业任务。可以重拍一张，或手动登记作业。';
+    return '小搭暂时没看清这张照片。照片已经保留，可以重拍或稍后再试。';
+  }
+  function saveRecogDraft(rec) {
+    if (!rec || !rec.dataUrl || !/^data:image\//.test(rec.dataUrl)) return;
+    var payload = JSON.stringify({ dataUrl: rec.dataUrl, name: rec.name || '图片', url: rec.url || '', at: Date.now() });
+    if (safeSet(activeRecogKey(), payload)) return;
+    shrinkDataUrl(rec.dataUrl, 320000).then(function (small) {
+      if (!ui.recog || ui.recog.dataUrl !== rec.dataUrl) return;
+      safeSet(activeRecogKey(), JSON.stringify({ dataUrl: small, name: rec.name || '图片', url: rec.url || '', at: Date.now() }));
+    }).catch(function () { });
+  }
+  function clearRecogDraft() {
+    try { localStorage.removeItem(activeRecogKey()); } catch (e) { }
+  }
+  function parseRecogTasks(text) {
+    var s = String(text || '').replace(/```json/gi, '').replace(/```/g, '').trim();
+    var obj = null;
+    var a = s.indexOf('{'), b = s.lastIndexOf('}');
+    if (a >= 0 && b > a) { try { obj = JSON.parse(s.slice(a, b + 1)); } catch (e) { obj = null; } }
+    if (!obj || !Array.isArray(obj.items)) {
+      var la = s.indexOf('['), lb = s.lastIndexOf(']');
+      if (la >= 0 && lb > la) { try { var arr = JSON.parse(s.slice(la, lb + 1)); if (Array.isArray(arr)) obj = { items: arr }; } catch (e2) { } }
+    }
+    if (!obj || !Array.isArray(obj.items)) return [];
+    if (!obj || !Array.isArray(obj.items)) return [];
+    var types = ['homework', 'recite', 'words', 'read', 'habit', 'dictation', 'timer'];
+    return obj.items.slice(0, 12).map(function (it) {
+      if (!it || typeof it !== 'object') return null;
+      var title = String(it.title || it.text || it.content || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+      if (!title) return null;
+      var subj = String(it.subject || it.subj || '').trim();
+      if (TASK_SUBJECTS.indexOf(subj) < 0) {
+        var aliases = { '道德与法治': '道法', '政治': '道法', '体育与健康': '体育', 'English': '英语', '语文/English': '英语' };
+        subj = aliases[subj] || '';
+        if (!subj) {
+          for (var z = 0; z < TASK_SUBJECTS.length; z++) if (String(it.subject || '').indexOf(TASK_SUBJECTS[z]) >= 0) { subj = TASK_SUBJECTS[z]; break; }
+        }
+      }
+      if (!subj) subj = '习惯';
+      var tp = String(it.type || '').toLowerCase();
+      if (tp === 'written') tp = 'homework';
+      if (types.indexOf(tp) < 0) {
+        if (/背|默写/.test(title)) tp = 'recite';
+        else if (/单词|朗读/.test(title)) tp = 'words';
+        else if (/复习|阅读/.test(title)) tp = 'read';
+        else tp = 'homework';
+      }
+      var stars = Math.max(1, Math.min(3, Math.round(num(it.stars, 1))));
+      var out = { subject: subj, title: title, type: tp, stars: stars };
+      var mins = Math.round(num(it.minutes, 0));
+      if (mins >= 5 && mins <= 180) out.minutes = mins;
+      return out;
+    }).filter(Boolean);
+  }
+  function recognizePhotoTasks(dataUrl) {
+    var prompt = '这是一张乐乐上传的作业登记本、作业清单、试卷或课本照片。请只根据图片里真实可见的文字，整理成今天能打卡的任务；看不清或图片里没有任务时返回空列表，绝对不要编造。只输出一个 JSON 对象，不要 markdown、不要代码块：' +
+      '{"items":[{"subject":"语文/数学/英语/物理/化学/生物/历史/道法/地理/阅读/习惯/运动/体育","title":"简洁任务标题，保留页码/题号/数量","type":"homework/recite/words/read/habit/dictation/timer","stars":1,"minutes":10}]}。最多 12 条。';
+    return ensureLegacyAiToken().then(function (tok) {
+      if (!tok) return { items: [], err: 'no_token' };
+      return shrinkDataUrl(dataUrl, 82000).then(function (small) {
+        return cloudFnPost({ prompt: prompt, image: small, kbq: '' }).then(function (j) {
+          if (!j || !j.ok) return { items: [], err: j && /口令/.test(String(j.err || '')) ? 'no_token' : 'fail' };
+          var items = parseRecogTasks(j.text || '');
+          return { items: items, err: items.length ? '' : 'empty' };
+        });
+      });
+    }).catch(function () { return { items: [], err: 'fail' }; });
+  }
+  function startRecognition(dataUrl, name, knownUrl) {
+    if (!dataUrl) return;
+    if (!ui.recog || ui.recog.dataUrl !== dataUrl || (knownUrl && !ui.recog.url)) {
+      ui.recog = { dataUrl: dataUrl, name: name || '图片', url: knownUrl || '' };
+      if (knownUrl) {
+        ui.recog.uploadPromise = Promise.resolve(knownUrl);
+      } else {
+        ui.recog.uploadPromise = uploadImageToCloud(dataUrl).then(function (url) {
+          if (ui.recog && ui.recog.dataUrl === dataUrl) {
+            ui.recog.url = url || '';
+            saveRecogDraft(ui.recog);
+          }
+          return url || '';
+        }).catch(function () { return ''; });
+      }
+    }
+    var mine = ui.recog;
+    ui.recogBusy = true;
+    ui.recogCands = null;
+    ui.recogErr = '';
+    render();
+    var up = (mine.uploadPromise || Promise.resolve(mine.url || '')).catch(function () { return ''; });
+    Promise.all([up, recognizePhotoTasks(dataUrl)]).then(function (arr) {
+      if (ui.recog !== mine) return;
+      mine.url = arr[0] || mine.url || '';
+      ui.recogBusy = false;
+      ui.recogCands = (arr[1] && arr[1].items) || [];
+      ui.recogErr = (arr[1] && arr[1].err) || '';
+      render();
+      if (ui.recogCands.length) toast('小搭识别到 ' + ui.recogCands.length + ' 条任务' + (mine.url ? '，照片已存云端' : ''), 'success');
+      else toast(recogErrText(ui.recogErr), 'warn');
+    });
+  }
+  function restoreRecogDraft() {
+    var raw = safeGet(activeRecogKey());
+    if (!raw) return;
+    try {
+      var d = JSON.parse(raw);
+      if (d && d.dataUrl && /^data:image\//.test(d.dataUrl)) startRecognition(d.dataUrl, d.name || '已选图片', d.url || '');
+    } catch (e) { }
+  }
   function handlePhoto(file) {
     if (!file) return;
     if (!/^image\//.test(file.type || '')) { toast('请选择图片文件', 'warn'); return; }
-    var reader = new FileReader();
-    reader.onload = function () {
-      ui.recog = { dataUrl: String(reader.result || ''), name: file.name || '图片' };
-      ui.recogBusy = true;
-      ui.recogCands = null;
-      render();
-      setTimeout(function () {
-        if (!ui.recog) return;
-        ui.recogBusy = false;
-        ui.recogCands = buildRecogCandidates();
-        render();
-        toast('识别完成：找到 3 条任务，确认后加入清单', 'success');
-      }, 950);
-    };
-    reader.onerror = function () { toast('图片读取失败，换一张试试', 'warn'); };
-    reader.readAsDataURL(file);
+    toast('正在保存并识别照片…', 'info');
+    compressImageFile(file, 1440, 0.82).then(function (dataUrl) {
+      var rec = { dataUrl: dataUrl, name: file.name || '图片', url: '' };
+      saveRecogDraft(rec);
+      startRecognition(dataUrl, rec.name, '');
+    }).catch(function () {
+      toast('图片读取失败，换一张试试', 'warn');
+    });
   }
-  function buildRecogCandidates() {
-    return [
-      { subject: '语文', title: '朗读并背诵《答谢中书书》', type: 'recite', stars: 1, minutes: 10, passage: '山川之美，古来共谈。高峰入云，清流见底。两岸石壁，五色交辉。' },
-      { subject: '数学', title: '完成课本 P78 习题 1—3', type: 'homework', stars: 1 },
-      { subject: '英语', title: '朗读 Unit 6 单词 3 遍', type: 'words', stars: 1, words: ['famous', 'appear', 'become', 'rich', 'successful'] }
-    ];
+  function findDuplicateTask(c, day) {
+    if (!c || !state || !Array.isArray(state.tasks)) return null;
+    var d = day || dayKey(Date.now());
+    for (var i = 0; i < state.tasks.length; i++) {
+      var t = state.tasks[i];
+      if (t && t.date === d && t.subject === c.subject && t.title === c.title) return t;
+    }
+    return null;
   }
   function confirmRecog() {
-    if (!ui.recogCands) return;
+    if (!ui.recogCands || ui.recogConfirming) return;
     var boxes = $$('#effPage [data-cand]');
     var picked = boxes.filter(function (b) { return b.checked; }).map(function (b) { return num(b.getAttribute('data-cand'), -1); }).filter(function (i) { return i >= 0; });
     if (!picked.length) { toast('至少勾选一条任务', 'warn'); return; }
-    picked.forEach(function (i) {
-      var c = ui.recogCands[i];
-      if (!c) return;
-      var t = { id: uid('t'), subject: c.subject, title: c.title, type: c.type, stars: c.stars, done: false, isNew: true, date: dayKey(Date.now()), createdAt: Date.now(), updatedAt: Date.now() };
-      if (c.minutes) t.minutes = c.minutes;
-      if (c.passage) t.passage = c.passage;
-      if (c.words) t.words = c.words.slice();
-      if (c.pairs) t.pairs = c.pairs.map(function (p) { return p.slice(); });
-      state.tasks.unshift(t);
+    ui.recogConfirming = true;
+    var rec = ui.recog || {};
+    var cands = ui.recogCands.slice();
+    var getUrl = rec.uploadPromise || Promise.resolve(rec.url || '');
+    var getFallback = rec.dataUrl ? shrinkDataUrl(rec.dataUrl, 180000).catch(function () { return ''; }) : Promise.resolve('');
+    Promise.all([getUrl.catch(function () { return ''; }), getFallback]).then(function (urls) {
+      var fallback = urls[1] && urls[1].length <= 215000 ? urls[1] : '';
+      var photo = urls[0] || fallback || '';
+      var day = dayKey(Date.now()), added = 0, skipped = 0, photoFixed = false;
+      picked.forEach(function (i) {
+        var c = cands[i];
+        if (!c) return;
+        var ex = findDuplicateTask(c, day);
+        if (ex) {
+          skipped++;
+          if (photo && !ex.photo) { ex.photo = photo; ex.updatedAt = Date.now(); photoFixed = true; }
+          return;
+        }
+        var t = { id: uid('t'), subject: c.subject, title: c.title, type: c.type, stars: c.stars, done: false, isNew: true, source: 'recog-photo', date: day, createdAt: Date.now(), updatedAt: Date.now() };
+        if (c.minutes) t.minutes = c.minutes;
+        if (c.passage) t.passage = c.passage;
+        if (c.words) t.words = c.words.slice();
+        if (c.pairs) t.pairs = c.pairs.map(function (p) { return p.slice(); });
+        if (photo) t.photo = photo;
+        state.tasks.unshift(t);
+        added++;
+      });
+      ui.recog = null;
+      ui.recogCands = null;
+      ui.recogErr = '';
+      ui.recogBusy = false;
+      ui.recogConfirming = false;
+      clearRecogDraft();
+      save();
+      render();
+      if (added) toast((added > 1 ? '已添加 ' + added + ' 条任务' : '已添加 1 条任务') + (photo ? '，照片已一起保存' : ''), 'success');
+      else if (skipped) toast(photoFixed ? '今天已有这些任务，已补上照片，没有重复添加' : '今天已有这些任务，没有重复添加', 'info');
+      else toast('没有添加新任务', 'info');
+    }).catch(function () {
+      ui.recogConfirming = false;
+      toast('保存照片失败，请再试一次', 'warn');
     });
-    ui.recog = null;
-    ui.recogCands = null;
-    ui.recogBusy = false;
-    save();
-    render();
-    toast('已添加 ' + picked.length + ' 条任务，继续拍照还能识别', 'success');
   }
   function cancelRecog() {
     ui.recog = null;
     ui.recogCands = null;
+    ui.recogErr = '';
     ui.recogBusy = false;
+    clearRecogDraft();
     render();
     toast('已取消这次识别', 'info');
   }
@@ -4090,7 +4476,12 @@
     if (task) { task.judge = { ts: Date.now(), busy: true, thumb: img.thumb }; save(); }
     rt.judge[id] = { busy: true, thumb: img.thumb };
     render();
-    return aiChat('请分析这张作业/笔记照片：先识别科目和题号，指出空题或可疑错误，只给思路和第一步，不要直接给答案；看不清就直说。', img.full, 'homework').then(function (reply) {
+    var uploadP = uploadImageToCloud(img.full).catch(function () { return ''; });
+    return Promise.all([
+      aiChat('请分析这张作业/笔记照片：先识别科目和题号，指出空题或可疑错误，只给思路和第一步，不要直接给答案；看不清就直说。', img.full, 'homework'),
+      uploadP
+    ]).then(function (arr) {
+      var reply = arr[0], photo = arr[1] || '';
       var structured = parseHomeworkJSON(reply);
       var display = reply || (chatToken()
         ? '在线分析暂时没成功，照片已保存。可以先说说你卡在哪一题，我陪你理思路。'
@@ -4101,15 +4492,17 @@
           (structured.items.length ? '（' + structured.items.map(function (it) { return (it.no || '?') + ' ' + tag[it.status]; }).join('，') + '）' : '') +
           (structured.summary ? '。下一步：' + structured.summary : '。');
       }
-      var result = { busy: false, ok: !!reply, text: display, structured: structured || null, thumb: img.thumb, ts: Date.now() };
+      var shownThumb = photo || img.thumb;
+      var result = { busy: false, ok: !!reply, text: display, structured: structured || null, thumb: shownThumb, photo: photo, ts: Date.now() };
       rt.judge[id] = result;
       var t2 = findTask(id);
       if (t2) {
-        t2.judge = { ts: result.ts, ok: !!reply, text: String(display).slice(0, 1200), structured: structured || null, thumb: img.thumb };
+        t2.judge = { ts: result.ts, ok: !!reply, text: String(display).slice(0, 1200), structured: structured || null, thumb: shownThumb, photo: photo };
+        if (photo) t2.photo = photo;
         t2.updatedAt = Date.now();
         save();
       }
-      state.chat.push({ id: uid('c'), ts: Date.now(), role: 'u', text: retry ? '（重新分析了作业照片）' : '（上传了作业照片）', img: img.thumb });
+      state.chat.push({ id: uid('c'), ts: Date.now(), role: 'u', text: retry ? '（重新分析了作业照片）' : '（上传了作业照片）', img: shownThumb });
       state.chat.push({ id: uid('c'), ts: Date.now() + 1, role: 'a', text: String(display).slice(0, 1200) });
       state.chat = state.chat.slice(-300);
       save();
@@ -4237,7 +4630,7 @@
       case 'merge-import': mergeImport(); break;
       case 'open-reset': openResetModal(); break;
       case 'do-reset': {
-        try { localStorage.removeItem(STORE_KEY); } catch (err) { }
+        try { localStorage.removeItem(activeStoreKey()); } catch (err) { }
         state = normalizeState(seedState());
         state.meta.goalsImported = 1;
         state.meta.recordsImported = 1;
@@ -4444,7 +4837,7 @@
       if (p !== ui.page) { ui.page = p; render(); }
     });
     window.addEventListener('storage', function (e) {
-      if (e.key !== STORE_KEY || !e.newValue) return;
+      if (e.key !== activeStoreKey() || !e.newValue) return;
       try {
         state = normalizeState(JSON.parse(e.newValue));
         rollTasksOver();
@@ -4505,9 +4898,10 @@
 
   function init() {
     var params = new URLSearchParams(location.search);
+    DEMO_MODE = params.has('demo');
     var resetRequested = params.get('reset') === '1';
     if (resetRequested) {
-      try { localStorage.removeItem(STORE_KEY); } catch (e) { }
+      try { localStorage.removeItem(activeStoreKey()); } catch (e) { }
       params.delete('reset');
       try {
         var q = params.toString();
@@ -4516,7 +4910,9 @@
     }
     if (resetRequested) window.__skipHwSeed = true;
     state = resetRequested ? normalizeState(seedState()) : loadState();
+    if (DEMO_MODE) { state.meta.cloudEnabled = false; state.meta.familySyncV1 = true; }
     ensureDevice();
+    ensureFamilySync();
     if (resetRequested) {
       state.meta.hwSeed20261202 = true;
       state.meta.goalsImported = 1;
@@ -4544,7 +4940,9 @@
     injectShell();
     bindEvents();
     render();
+    restoreRecogDraft();
     cloudInit();
+    if (!DEMO_MODE) setTimeout(migrateLocalImages, 3200);
     window.addEventListener('offline', function () {
       cloudRenderBadge();
       try { toast('已离线，任务和星星仍保存在本机', 'warn'); } catch (e) { }
